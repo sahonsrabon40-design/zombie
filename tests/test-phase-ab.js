@@ -153,11 +153,9 @@ async function mainTest() {
   const agents = await get("/api/agents", adminKey);
   check("agents list loads", agents.status === 200 && Array.isArray(agents.body.agents) && agents.body.agents.length >= 2);
   const source = agents.body.agents[0];
-  const alias = source.model || source.id;
 
   // ── Chat: malformed marker → skipped snippet is stripped, answer is not ──
   const chat = await post("/v1/chat/completions", adminKey, {
-    model: alias,
     agentId: source.id,
     messages: [{ role: "user", content: "EMOJI-SNIPPET hello" }],
     stream: false,

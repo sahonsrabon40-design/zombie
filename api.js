@@ -75,10 +75,10 @@ const {
   buildEnvProviders,
   mergeProviders,
 } = require("./provider/provider-admin/provider-admin");
-const { resolveModel } = require("./provider/models/model-registry");
+const { resolveModel, supportsCapability } = require("./provider/models/model-registry");
 const { checkLeak, stripRealNames } = require("./provider/models/model-mask");
 const { hasLeak, scrubLeak, buildTrustHeaders, HSTS_VALUE } = require("./modules/client-trust/client-trust");
-const { configForId, chat, chatStream, setDatabase } = require("./provider/index");
+const { configForId, chat, chatStream, embeddings, capabilities, setDatabase } = require("./provider/index");
 const {
   routeSingle,
   verifySingle,
@@ -151,6 +151,28 @@ const externalMcp = require("./external-mcp/external-mcp");
 const { normalize, DIALECTS } = require("./normalizer/index");
 const { resolveSetting, ConfigError, getRuntimeConfig, getRuntimeValue, setRuntimeConfigValue, MUTABLE_RUNTIME_KEYS } = require("./modules/config");
 const { runDbRetention, RETENTION_INTERVAL_MS } = require("./modules/db-retention");
+// Phase AS: OpenAI-compatible completion surface — the token estimator
+// (usage fallback when a provider reports no usage), the bounded upload
+// store, the MCP wire contract for POST /mcp, and the multipart parser
+// for the upload route. Only estimateTokens/estimateMessages are used
+// from system-prompt.js (gap #42 becomes PARTIAL — buildSystemPrompt
+// and fitPrompt stay unwired); chat-upload wires gap #118;
+// mcp-protocol wires gap #108.
+const { estimateTokens, estimateMessages } = require("./modules/system-prompt");
+const {
+  saveUpload,
+  resolveAttachments,
+  buildAttachmentParts,
+  AttachmentError,
+  MAX_ATTACHMENTS,
+} = require("./modules/chat-upload");
+const { parseMultipart, parseBoundary, MultipartError } = require("./modules/multipart");
+const {
+  negotiateProtocolVersion,
+  buildInitializeResult,
+  bootstrapWorkspace,
+  PROTOCOL_VERSION,
+} = require("./modules/mcp-protocol");
 
 const VERSION = require("./package.json").version;
 const APP_ROOT = __dirname;
@@ -326,6 +348,8 @@ const SAFE_REASONS = new Set([
   "call-budget-exceeded", "model-not-found", "model-not-in-db",
   "model-not-served", "unknown-agent", "agent-disabled",
   "no-healthy-provider", "empty-agent-answer", "provider-failed",
+  // Phase AS: the media gate's refusal is a client error, not a leak.
+  "media-not-supported",
 ]);
 function publicReason(reason) {
   return SAFE_REASONS.has(reason) ? reason : "provider-failed";
@@ -603,12 +627,17 @@ function saveAgentTurn(agentId, contextCtx, input, answer) {
   }
 }
 
-function resolveAgentModel(agentId) {
+function resolveAgentModel(agentId, modelOverride) {
   // Phase AP (DB-first, audit D-02): the model comes from the DB row
   // first (modules/agents.js resolveAgent: DB model, else agent file,
   // else AGENT_MODEL env, else null). The old code read
   // state.personas[agentId].modelReal — the persona JSON — so an
   // admin-edited model never reached a chat call.
+  // Phase AS: modelOverride is a client-asked model (already resolved
+  // alias -> real name and checked served by resolveClientModel). It
+  // replaces the agent's model for this call only — and ZC_MODEL must
+  // NOT rescue it: a client-asked model that is not served fails
+  // directly instead of silently running another model.
   let resolved;
   try {
     resolved = resolveAgent(agentId, { db: state.db });
@@ -620,8 +649,8 @@ function resolveAgentModel(agentId) {
   }
   const settled = resolveModel({
     served: state.served,
-    preferred: resolved.model || null,
-    envModel: process.env.ZC_MODEL,
+    preferred: modelOverride || resolved.model || null,
+    envModel: modelOverride ? null : process.env.ZC_MODEL,
   });
   if (!settled.ok) {
     return { ok: false, reason: "model-not-found", agentId, model: resolved.model || null };
@@ -649,6 +678,10 @@ async function callProviderOnce(agentId, resolved, candidate, messages, tools, o
   const outMessages = systemPrompt === null
     ? messages
     : [{ role: "system", content: systemPrompt }, ...messages];
+  // Phase AS: the token estimate for the messages actually sent
+  // (system prompt included). Used only when the provider reports no
+  // usage — the loop keeps the last round's estimate, never a sum.
+  const promptEstimate = estimateMessages(outMessages);
   let res;
   try {
     res = await chat({
@@ -663,6 +696,12 @@ async function callProviderOnce(agentId, resolved, candidate, messages, tools, o
       // models, so the capability is passed explicitly here; recording
       // it from evidence per model is a follow-up (see PHASE-L doc).
       capabilities: tools && tools.length ? { tools: true } : undefined,
+      // Phase AS: client sampling reaches the provider (temperature /
+      // top_p / max_tokens were validated in validateOpenaiParams and
+      // ignored here before — the provider never saw them).
+      temperature: opts && opts.sampling ? opts.sampling.temperature : undefined,
+      top_p: opts && opts.sampling ? opts.sampling.top_p : undefined,
+      max_tokens: opts && opts.sampling ? opts.sampling.max_tokens : undefined,
     });
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e), rate_limited: false };
@@ -686,6 +725,7 @@ async function callProviderOnce(agentId, resolved, candidate, messages, tools, o
     provider: candidate.provider,
     model: resolved.model,
     usage: res.usage || null,
+    promptEstimate,
     rate_limited: !!(res && res.rate_limited),
   };
 }
@@ -708,14 +748,33 @@ async function callModel(agentId, messages, counter, tools, opts) {
   if (counter.callsUsed >= counter.maxCalls) {
     return { ok: false, reason: "call-budget-exceeded", callsUsed: counter.callsUsed };
   }
-  const resolved = resolveAgentModel(agentId);
+  const resolved = resolveAgentModel(agentId, opts && opts.modelOverride);
   if (!resolved.ok) return { ...resolved, callsUsed: counter.callsUsed };
   const rows = state.db
     .prepare(
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  const candidates = resolveAllProviders(rows);
+  // Phase AS: the media gate. When the request carries image/audio
+  // parts, only providers whose model row has supports_media = 1 may
+  // serve it — a provider that cannot take media must never receive
+  // one (the provider would strip it and the client would never know
+  // its image was dropped). No media-capable provider -> a clear
+  // media-not-supported failure, not a silent strip.
+  let candidates = resolveAllProviders(rows);
+  if (opts && opts.mediaRequired) {
+    candidates = candidates.filter((c) => {
+      try {
+        const row = state.db.prepare("SELECT supports_media FROM models WHERE provider = ? AND name = ?").get(c.provider, resolved.model);
+        return row && row.supports_media === 1;
+      } catch (_) {
+        return false;
+      }
+    });
+    if (candidates.length === 0) {
+      return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
+    }
+  }
   if (candidates.length === 0) {
     return { ok: false, reason: "model-not-served", agentId, callsUsed: counter.callsUsed };
   }
@@ -739,6 +798,7 @@ async function callModel(agentId, messages, counter, tools, opts) {
         provider: cand.provider,
         model: resolved.model,
         usage: one.usage || null,
+        promptEstimate: one.promptEstimate || null,
         callsUsed: counter.callsUsed,
       };
     }
@@ -769,6 +829,9 @@ async function callProviderStreamOnce(agentId, resolved, candidate, messages, to
   const outMessages = systemPrompt === null
     ? messages
     : [{ role: "system", content: systemPrompt }, ...messages];
+  // Phase AS: the token estimate for the messages actually sent (see
+  // callProviderOnce — the loop keeps the last round's estimate).
+  const promptEstimate = estimateMessages(outMessages);
   let tokensSent = false;
   // Holdback for the leak strip (Step 3, M5): a real model name can span
   // tokens, so the last HOLD chars are never sent until the stream ends
@@ -798,6 +861,12 @@ async function callProviderStreamOnce(agentId, resolved, candidate, messages, to
       messages: outMessages,
       tools: tools && tools.length ? tools : undefined,
       capabilities: tools && tools.length ? { tools: true } : undefined,
+      // Phase AS: client sampling reaches the provider (same fix as
+      // callProviderOnce — temperature/top_p/max_tokens were validated
+      // and then never sent on this path either).
+      temperature: opts && opts.sampling ? opts.sampling.temperature : undefined,
+      top_p: opts && opts.sampling ? opts.sampling.top_p : undefined,
+      max_tokens: opts && opts.sampling ? opts.sampling.max_tokens : undefined,
     }, (chunk) => {
       const delta = chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
       if (delta && typeof delta.content === "string" && delta.content) emit(delta.content);
@@ -830,6 +899,7 @@ async function callProviderStreamOnce(agentId, resolved, candidate, messages, to
     provider: candidate.provider,
     model: resolved.model,
     usage: res.usage || null,
+    promptEstimate,
     rate_limited: !!(res && res.rate_limited),
     tokensSent,
   };
@@ -850,14 +920,29 @@ async function callModelStream(agentId, messages, counter, tools, onToken, opts)
   if (counter.callsUsed >= counter.maxCalls) {
     return { ok: false, reason: "call-budget-exceeded", callsUsed: counter.callsUsed };
   }
-  const resolved = resolveAgentModel(agentId);
+  const resolved = resolveAgentModel(agentId, opts && opts.modelOverride);
   if (!resolved.ok) return { ...resolved, callsUsed: counter.callsUsed };
   const rows = state.db
     .prepare(
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  const candidates = resolveAllProviders(rows);
+  // Phase AS: the same media gate as callModel — a streaming call must
+  // not send image/audio parts to a provider that cannot take them.
+  let candidates = resolveAllProviders(rows);
+  if (opts && opts.mediaRequired) {
+    candidates = candidates.filter((c) => {
+      try {
+        const row = state.db.prepare("SELECT supports_media FROM models WHERE provider = ? AND name = ?").get(c.provider, resolved.model);
+        return row && row.supports_media === 1;
+      } catch (_) {
+        return false;
+      }
+    });
+    if (candidates.length === 0) {
+      return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
+    }
+  }
   if (candidates.length === 0) {
     return { ok: false, reason: "model-not-served", agentId, callsUsed: counter.callsUsed };
   }
@@ -881,6 +966,7 @@ async function callModelStream(agentId, messages, counter, tools, onToken, opts)
         provider: cand.provider,
         model: resolved.model,
         usage: one.usage || null,
+        promptEstimate: one.promptEstimate || null,
         callsUsed: counter.callsUsed,
       };
     }
@@ -915,8 +1001,11 @@ function lastUserInput(messages) {
   if (!Array.isArray(messages)) return null;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
-    if (m && m.role === "user" && typeof m.content === "string" && m.content.trim()) {
-      return m.content;
+    // Phase AS: a user message may carry multipart content (text parts
+    // + image_url/input_audio parts) — the text is what routes the chat.
+    if (m && m.role === "user") {
+      const text = messageText(m);
+      if (text.trim()) return text;
     }
   }
   return null;
@@ -929,16 +1018,22 @@ function lastUserInput(messages) {
 // generic prompt + the search context); the /v1 path drops client
 // system messages — the gateway builds its own system prompt and a
 // client system message must never smuggle one in.
+// Phase AS: content may be a string or a parts array (OpenAI
+// image_url/input_audio parts). Array content is kept, not dropped —
+// the media gate (runChatLoop) decides whether the resolved model may
+// receive it. A tool-role message is still dropped: the gateway runs
+// tools itself per call, client-supplied tool results are not replayed.
 function boundedHistory(messages, keepSystem) {
   const turns = (Array.isArray(messages) ? messages : []).filter(
-    (m) => m && typeof m.content === "string" &&
+    (m) => m && (typeof m.content === "string" || Array.isArray(m.content)) &&
       (m.role === "user" || m.role === "assistant" || (keepSystem && m.role === "system")),
   );
   const maxCount = sizeLimit("MAX_HISTORY");
   const maxChars = sizeLimit("MAX_HISTORY_CHARS");
   const system = turns.filter((m) => m.role === "system");
   let rest = turns.filter((m) => m.role !== "system");
-  const chars = (list) => list.reduce((n, m) => n + m.content.length, 0);
+  const contentChars = (c) => typeof c === "string" ? c.length : Buffer.byteLength(JSON.stringify(c), "utf8");
+  const chars = (list) => list.reduce((n, m) => n + contentChars(m.content), 0);
   while (rest.length > 1 && (system.length + rest.length > maxCount || chars(system.concat(rest)) > maxChars)) {
     rest.shift();
   }
@@ -956,6 +1051,228 @@ function validateChatInput(body) {
   const route = routeSingle(input, state.pool, { agentId: body.agentId });
   if (!route.ok) return { ok: false, status: 400, error: route.reason, agentId: route.agentId };
   return { ok: true, input, route };
+}
+
+// ─── Phase AS: OpenAI-compatible completion surface ───────────────────
+// The /v1 surface was partial: no usage/created, temperature/top_p/
+// max_tokens ignored, the client model ignored, a gateway error shape,
+// no tool_calls in the message, multipart content dropped, and no
+// /v1/completions, /v1/embeddings or /v1/audio/* at all. These helpers
+// own the OpenAI side of that surface; the provider layer owns the
+// wire (provider/index.js + the adapters).
+
+// Sampling bounds come from lib/env.js DEFAULTS (CHAT_*_MAX) — never a
+// literal here. A value outside the bound is a 400, never a silent clamp.
+function samplingBound(key) {
+  const raw = process.env[key] !== undefined ? process.env[key] : DEFAULTS[key];
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function openaiErrorBody(code, message, type, param) {
+  return {
+    error: {
+      message: String(message || code || "error"),
+      type: type || "invalid_request_error",
+      param: param === undefined ? null : param,
+      code: code || "invalid_request",
+    },
+  };
+}
+
+function sendOpenaiError(res, status, code, message, type, param) {
+  sendJson(res, status, openaiErrorBody(code, message, type, param));
+}
+
+// The alias a client asked for -> the real model name, or null. The
+// alias lives in the persona (modelId); the scan is the inverse of
+// modelAlias(). A client must never pass a real name: it is not an
+// alias, so it resolves to nothing (fail-closed, never a leak-confirm).
+function aliasToReal(alias) {
+  if (typeof alias !== "string" || !alias) return null;
+  for (const p of Object.values(state.personas || {})) {
+    if (p && p.modelId === alias && p.modelReal) return p.modelReal;
+  }
+  return null;
+}
+
+// Validate the client's `model` field: alias -> real name -> served.
+// Absent means "the routed agent's model". Unknown or unserved means
+// 404 model_not_found — never a silent substitution (the hard rule:
+// model resolution fails directly, it never falls back to another model).
+function resolveClientModel(body) {
+  const asked = body && typeof body.model === "string" ? body.model.trim() : "";
+  if (!asked) return { ok: true, real: null, alias: null };
+  const real = aliasToReal(asked);
+  if (!real) return { ok: false, status: 404, code: "model_not_found", message: "unknown model: " + asked, param: "model" };
+  if (!(state.served || []).includes(real)) {
+    return { ok: false, status: 404, code: "model_not_found", message: "model not served: " + asked, param: "model" };
+  }
+  return { ok: true, real, alias: asked };
+}
+
+// Client sampling: temperature 0..max, top_p (0..max], max_tokens
+// 1..max. A missing field means "provider default" (undefined, not a
+// zero). A non-number, NaN, or out-of-range value is a 400.
+function validateSampling(body) {
+  const tempMax = samplingBound("CHAT_TEMPERATURE_MAX");
+  const topPMax = samplingBound("CHAT_TOP_P_MAX");
+  const maxTokMax = samplingBound("CHAT_MAX_TOKENS_MAX");
+  const out = {};
+  const num = (key, value) => {
+    if (value === undefined || value === null) return { ok: true };
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(n)) return { ok: false, code: "invalid_request_error", message: key + " must be a number", param: key };
+    return { ok: true, value: n };
+  };
+  const t = num("temperature", body.temperature);
+  if (!t.ok) return t;
+  if (t.value !== undefined && (t.value < 0 || (tempMax !== null && t.value > tempMax))) {
+    return { ok: false, code: "invalid_request_error", message: "temperature must be between 0 and " + tempMax, param: "temperature" };
+  }
+  out.temperature = t.value;
+  const p = num("top_p", body.top_p);
+  if (!p.ok) return p;
+  if (p.value !== undefined && (p.value <= 0 || (topPMax !== null && p.value > topPMax))) {
+    return { ok: false, code: "invalid_request_error", message: "top_p must be between 0 (exclusive) and " + topPMax, param: "top_p" };
+  }
+  out.top_p = p.value;
+  const m = num("max_tokens", body.max_tokens);
+  if (!m.ok) return m;
+  if (m.value !== undefined && (!Number.isInteger(m.value) || m.value < 1 || (maxTokMax !== null && m.value > maxTokMax))) {
+    return { ok: false, code: "invalid_request_error", message: "max_tokens must be an integer between 1 and " + maxTokMax, param: "max_tokens" };
+  }
+  out.max_tokens = m.value;
+  return { ok: true, sampling: out };
+}
+
+// tool_choice: "auto" (default), "none" (no tools offered), or
+// {type:"function", function:{name}} naming one builtin. Anything else
+// is a 400. The name is checked against the builtin list here; the
+// enabled check runs in runChatLoop against the live overrides.
+function validateToolChoice(body) {
+  const tc = body.tool_choice;
+  if (tc === undefined || tc === null || tc === "auto") return { ok: true, toolChoice: { mode: "auto" } };
+  if (tc === "none") return { ok: true, toolChoice: { mode: "none" } };
+  if (typeof tc === "object" && tc.type === "function" && tc.function && typeof tc.function.name === "string") {
+    const name = tc.function.name;
+    if (!BUILTIN_TOOLS.some((t) => t.name === name)) {
+      return { ok: false, code: "invalid_request_error", message: "unknown tool in tool_choice: " + name, param: "tool_choice" };
+    }
+    return { ok: true, toolChoice: { mode: "function", name } };
+  }
+  return { ok: false, code: "invalid_request_error", message: "tool_choice must be \"auto\", \"none\", or {type:\"function\", function:{name}}", param: "tool_choice" };
+}
+
+// One validation for the whole OpenAI request, so the JSON and SSE
+// paths refuse the same bad input before any work (and before any SSE
+// header). Runs validateChatInput first (messages + routing), then
+// sampling, model, tool_choice. Returns the parsed values for
+// runChatLoop's 5th argument.
+function validateOpenaiParams(body) {
+  const checked = validateChatInput(body);
+  if (!checked.ok) {
+    return { ok: false, status: checked.status, code: "invalid_request_error", message: checked.error, param: "messages" };
+  }
+  const sampling = validateSampling(body);
+  if (!sampling.ok) return { ok: false, status: 400, code: sampling.code, message: sampling.message, param: sampling.param };
+  const model = resolveClientModel(body);
+  if (!model.ok) return { ok: false, status: model.status, code: model.code, message: model.message, param: model.param };
+  const toolChoice = validateToolChoice(body);
+  if (!toolChoice.ok) return { ok: false, status: 400, code: toolChoice.code, message: toolChoice.message, param: toolChoice.param };
+  return { ok: true, route: checked.route, input: checked.input, sampling: sampling.sampling, modelOverride: model.real, modelAlias: model.alias, toolChoice: toolChoice.toolChoice };
+}
+
+// Text of one message: a string as-is; a parts array joined from its
+// text parts (image/audio parts carry no text). Used by routing,
+// history caps and the usage estimate — one extractor, not three.
+function messageText(m) {
+  if (!m || typeof m !== "object") return "";
+  if (typeof m.content === "string") return m.content;
+  if (Array.isArray(m.content)) {
+    return m.content
+      .map((p) => {
+        if (typeof p === "string") return p;
+        if (p && p.type === "text" && typeof p.text === "string") return p.text;
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
+// True when a message carries an image_url or input_audio part — the
+// two part types the media capability gate covers.
+function messageHasMedia(m) {
+  if (!m || !Array.isArray(m.content)) return false;
+  return m.content.some((p) => p && (p.type === "image_url" || p.type === "input_audio"));
+}
+
+// Usage when the provider reports none: prompt tokens from the messages
+// actually sent (callModel reports the estimate), completion tokens from
+// the answer text. The estimator is modules/system-prompt.js
+// estimateTokens (ASCII ~4 chars/token, non-ASCII ~1.5); the doc says
+// so. Never presented as provider counts.
+function fallbackUsage(promptEstimate, answer) {
+  const completion = estimateTokens(answer || "");
+  const prompt = Number.isFinite(promptEstimate) ? Math.max(0, Math.floor(promptEstimate)) : 0;
+  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion };
+}
+
+// The loop's internal records -> OpenAI tool_calls: the tool that
+// actually ran (never the dispatch_tool wrapper), its parsed args, and
+// the provider's call id. Nameless records (a malformed call the loop
+// could not parse) are dropped — inventing a name would be a lie.
+function openaiToolCalls(toolCalls) {
+  const out = [];
+  for (const tc of Array.isArray(toolCalls) ? toolCalls : []) {
+    if (!tc || typeof tc.name !== "string" || !tc.name) continue;
+    out.push({
+      id: typeof tc.id === "string" && tc.id ? tc.id : "call_" + out.length,
+      type: "function",
+      function: { name: tc.name, arguments: JSON.stringify(tc.args || {}) },
+    });
+  }
+  return out.length ? out : null;
+}
+
+// The enabled provider row serving one real model name (priority
+// order), for callers that need a provider without a chat call
+// (embeddings). Null when nothing serves it.
+function resolveModelRow(realName) {
+  if (!state.db || !realName) return null;
+  try {
+    return state.db.prepare(
+      "SELECT m.provider, m.name, m.api_model FROM models m " +
+      "JOIN providers p ON p.id = m.provider " +
+      "WHERE m.name = ? AND m.enabled = 1 AND p.enabled = 1 " +
+      "ORDER BY m.priority ASC LIMIT 1",
+    ).get(realName) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Audio capability: a provider whose config declares capabilities.audio
+// (provider/capabilities.js forConfig reads declared + top-level
+// capabilities). No provider declares it today — no adapter implements
+// transcription or speech — so this returns null and the audio routes
+// answer 501. Adding audio means an adapter method + the flag; the
+// routes then need a real multipart/audio proxy, not a stub.
+function findAudioProvider() {
+  if (!state.db) return null;
+  try {
+    const rows = state.db.prepare("SELECT id FROM providers WHERE enabled = 1").all();
+    for (const row of rows) {
+      const cfg = configForId(row.id);
+      const caps = capabilities.forConfig(cfg, row.id);
+      if (caps && caps.audio === true) return row.id;
+    }
+  } catch (_) {
+    /* no audio provider */
+  }
+  return null;
 }
 
 // Phase Z: resolve [CALL:agent-id] markers in one answer (gap #39).
@@ -1004,11 +1321,23 @@ function agentCallsField(resolved) {
 // (handleChat) and the SSE path (handleChatStream) use it, so the routing
 // and the loop are written once. makeChat(agentId, counter) returns the
 // loop's chat function: async (msgs, tools) => {ok, content, tool_calls, error}.
-async function runChatLoop(body, makeChat, usageCtx, contextCtx) {
-  const checked = validateChatInput(body);
-  if (!checked.ok) return { ok: false, status: checked.status, error: checked.error, agentId: checked.agentId };
-  const input = checked.input;
-  const route = checked.route;
+async function runChatLoop(body, makeChat, usageCtx, contextCtx, openai) {
+  // Phase AS: an OpenAI-validated caller passes its parsed params
+  // (validateOpenaiParams) — sampling, the client model, tool_choice.
+  // The old path validates here; the OpenAI path already validated
+  // before any work, so its result is trusted and never re-run.
+  let checked = null;
+  let input = null;
+  let route = null;
+  if (openai) {
+    route = openai.route;
+    input = openai.input;
+  } else {
+    checked = validateChatInput(body);
+    if (!checked.ok) return { ok: false, status: checked.status, error: checked.error, agentId: checked.agentId };
+    input = checked.input;
+    route = checked.route;
+  }
   const counter = { callsUsed: 0, maxCalls: 6 };
   // Phase AQ (D-14/D-17): the loop starts from the BOUNDED client
   // history — not just the last user message. A caller may supply
@@ -1016,24 +1345,75 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx) {
   // messages kept); otherwise the bounded client history is used
   // (client system messages dropped — the gateway builds its own).
   // Either way the newest turn survives and the history is capped.
-  const startMessages = Array.isArray(body.chatMessages)
+  let startMessages = Array.isArray(body.chatMessages)
     ? boundedHistory(body.chatMessages, true)
     : boundedHistory(body.messages, false);
+  // Phase AS (gap #118): chat attachments. body.attachments holds
+  // upload ids (POST /api/chat/upload). They join the LAST user
+  // message as content parts — documents as text, photos as image_url,
+  // audio as input_audio. An unknown id is a 400, never a silent drop.
+  if (Array.isArray(body.attachments) && body.attachments.length) {
+    let uploads;
+    try {
+      uploads = resolveAttachments(APP_ROOT, body.attachments);
+    } catch (e) {
+      return { ok: false, status: e && e.status ? e.status : 400, error: e && e.message ? e.message : "attachment-error", errorCode: e && e.code ? String(e.code).toLowerCase() : "attachment_error", errorParam: "attachments", agentId: route.agentId };
+    }
+    const parts = buildAttachmentParts(uploads);
+    for (let i = startMessages.length - 1; i >= 0; i -= 1) {
+      if (startMessages[i].role === "user") {
+        const m = startMessages[i];
+        const text = messageText(m);
+        const content = [{ type: "text", text }];
+        for (const p of parts) content.push(p);
+        m.content = content;
+        break;
+      }
+    }
+  }
+  // Phase AS: the media gate's input. A message with an image_url or
+  // input_audio part needs a media-capable provider; callModel filters
+  // the fallback candidates and fails media-not-supported when none
+  // can take it.
+  const mediaRequired = startMessages.some((m) => messageHasMedia(m));
   // Phase AQ (D-17): a caller may restrict the offered tools by name
   // (web chat: the interpreter's allowlist). No restriction means the
   // full builtin set, as before.
-  const allowedNames = Array.isArray(body.allowedTools) ? body.allowedTools : null;
+  let allowedNames = Array.isArray(body.allowedTools) ? body.allowedTools : null;
+  // Phase AS: tool_choice. "none" offers no tools; a named function
+  // restricts the offer to that one builtin. A named tool that is
+  // disabled is a 400 (tool-disabled), not a silent fall back to auto.
+  if (openai && openai.toolChoice) {
+    if (openai.toolChoice.mode === "none") {
+      allowedNames = [];
+    } else if (openai.toolChoice.mode === "function") {
+      allowedNames = [openai.toolChoice.name];
+    }
+  }
   const offeredTools = BUILTIN_TOOLS.filter((t) =>
     (!allowedNames || allowedNames.includes(t.name)) &&
     (!state.usage || state.usage.isToolEnabled(t.name)),
   );
+  if (openai && openai.toolChoice && openai.toolChoice.mode === "function" && offeredTools.length === 0) {
+    return { ok: false, status: 400, error: "tool-disabled", agentId: route.agentId, errorCode: "tool-disabled", errorParam: "tool_choice" };
+  }
   const session = createSession({ tools: offeredTools, surface: "web-chat" });
   const dispatcherTool = buildDispatcherTool(session);
+  // Phase AS: the OpenAI call options travel with the chat function —
+  // sampling, the client model, the media gate. The loop calls chat
+  // with (messages, tools); the wrapper adds the options as the third
+  // argument so every makeChat site sees them without a new signature.
+  const callOpts = {
+    sampling: openai ? openai.sampling : undefined,
+    modelOverride: openai ? openai.modelOverride : undefined,
+    mediaRequired,
+  };
   const chatFn = makeChat(route.agentId, counter);
+  const chatWithOpts = (msgs, tools) => chatFn(msgs, tools, callOpts);
   let called;
   if (dispatcherTool) {
     const loop = createToolLoop({
-      chat: chatFn,
+      chat: chatWithOpts,
       dispatch: (call) => dispatch(session, call),
       execute: createBuiltinExecutor().execute,
       maxIterations: 5,
@@ -1045,15 +1425,23 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx) {
       callsUsed: looped.callsUsed,
       toolCalls: looped.toolCalls,
       reason: looped.reason,
+      usage: looped.usage || null,
+      promptEstimate: looped.promptEstimate || null,
     };
   } else {
-    const one = await chatFn(startMessages, undefined);
+    const one = await chatWithOpts(startMessages, undefined);
     called = {
       ok: one.ok,
       answer: one.content || "",
       callsUsed: counter.callsUsed,
-      toolCalls: one.tool_calls || null,
+      // Phase AS: no dispatcher tool was offered (tool_choice "none"
+      // or every builtin disabled), so no tool ran. A provider
+      // tool_call here is unexecuted — it is NOT reported as a
+      // tool_call, or the client would be told a tool ran that did not.
+      toolCalls: null,
       reason: one.error,
+      usage: one.usage || null,
+      promptEstimate: one.promptEstimate || null,
     };
   }
   // Phase Q: record the tool calls (name + ok) and the domain request.
@@ -1068,7 +1456,21 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx) {
     }
   }
   if (!called.ok) {
-    return { ok: false, status: 503, error: called.reason, agentId: route.agentId, callsUsed: called.callsUsed };
+    // Phase AS: the failure carries an OpenAI error code + param when
+    // the caller is the OpenAI surface, so handleChat/handleChatStream
+    // can answer with the OpenAI shape instead of a gateway string.
+    // media-not-supported is a client error (400); everything else
+    // stays a 503 (a provider/model problem, not a bad request).
+    const err = { ok: false, error: called.reason, agentId: route.agentId, callsUsed: called.callsUsed };
+    if (called.reason === "media-not-supported") {
+      err.status = 400;
+      err.error = "this model cannot receive image or audio input";
+      err.errorCode = "media_not_supported";
+      err.errorParam = "messages";
+    } else {
+      err.status = 503;
+    }
+    return err;
   }
   // Phase Z: resolve [CALL:agent-id] markers in the answer (gap #39).
   // This covers handleChat, handleChatStream and streamWsChat — one
@@ -1088,24 +1490,41 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx) {
     answer: resolvedCalls.text,
     callsUsed: counter.callsUsed,
     toolCalls: called.toolCalls || undefined,
+    // Phase AS: usage + the prompt estimate ride out of the loop so
+    // the OpenAI surface can answer usage honestly (provider counts
+    // when reported, the estimate otherwise) without a second call.
+    usage: called.usage || null,
+    promptEstimate: called.promptEstimate || null,
     agentId: route.agentId,
     domain: route.domain,
     agentCalls: agentCallsField(resolvedCalls),
   };
 }
 
-async function handleChat(body, usageCtx, contextCtx) {
-  const out = await runChatLoop(body, (agentId, counter) => async (msgs, tools) => {
-    const r = await callModel(agentId, msgs, counter, tools, { usage: usageCtx, context: contextCtx });
+async function handleChat(body, usageCtx, contextCtx, openaiParams) {
+  // Phase AS: validateOpenaiParams (sampling, client model, tool_choice)
+  // runs here for the /v1 surface — before any work — and the parsed
+  // values ride into runChatLoop as its 5th argument. The old path
+  // (web chat / WS) still validates inside runChatLoop.
+  const params = openaiParams || validateOpenaiParams(body);
+  if (!params.ok) {
+    return { status: params.status || 400, body: openaiErrorBody(params.code, params.message, "invalid_request_error", params.param) };
+  }
+  const out = await runChatLoop(body, (agentId, counter) => async (msgs, tools, callOpts) => {
+    const r = await callModel(agentId, msgs, counter, tools, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
     return {
       ok: r.ok,
       content: r.answer || "",
       tool_calls: r.tool_calls || null,
       error: r.reason,
+      usage: r.usage || null,
+      promptEstimate: r.promptEstimate || null,
     };
-  }, usageCtx, contextCtx);
+  }, usageCtx, contextCtx, params);
   if (!out.ok) {
-    return { status: out.status, body: { error: out.error, agentId: out.agentId, callsUsed: out.callsUsed } };
+    // Phase AS: the OpenAI error shape. media-not-supported is a 400
+    // with its code; the loop's other failures keep the 503 they had.
+    return { status: out.status || 503, body: openaiErrorBody(out.errorCode || "server_error", out.error || "provider-failed", out.errorCode ? "invalid_request_error" : "server_error", out.errorParam || null) };
   }
   const input = lastUserInput(body.messages);
   // The answer is stripped of real model names before it leaves (gap: M5),
@@ -1118,13 +1537,24 @@ async function handleChat(body, usageCtx, contextCtx) {
   // be stored, or the next call would send it back to the provider.
   saveAgentTurn(out.agentId, contextCtx, input, answer);
   const verification = verifySingle(answer, input, realModelNames());
+  // Phase AS: the message carries OpenAI tool_calls — the record of the
+  // calls the gateway already executed server-side (the loop), not a
+  // request for the client to execute them. finish_reason stays "stop".
+  // usage is the provider's counts when reported, else the honest
+  // fallback (prompt estimate + completion estimate) — the doc says
+  // which is which.
+  const message = { role: "assistant", content: answer };
+  const toolCalls = openaiToolCalls(out.toolCalls);
+  if (toolCalls) message.tool_calls = toolCalls;
   return {
     status: 200,
     body: {
       id: "chatcmpl-thin-" + Date.now().toString(36),
       object: "chat.completion",
-      model: agentAlias(out.agentId),
-      choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }],
+      created: Math.floor(Date.now() / 1000),
+      model: params.modelAlias || agentAlias(out.agentId),
+      choices: [{ index: 0, message, finish_reason: "stop" }],
+      usage: out.usage || fallbackUsage(out.promptEstimate, answer),
       agentId: out.agentId,
       domain: out.domain,
       verification,
@@ -1141,13 +1571,19 @@ async function handleChat(body, usageCtx, contextCtx) {
 // reported at the end — streaming cannot wait for it, but the client is
 // told whether the answer passed. A provider failure ends the stream with
 // an error event (no [DONE]).
-async function handleChatStream(body, res, usageCtx, contextCtx) {
+// Phase AS: completionShape turns the chunks into the legacy shape
+// (/v1/completions: text + finish_reason, usage the same). The terminal
+// chunk carries delta.tool_calls (chat shape only) so a tool call is
+// never a raw text token pretending to be content, and a final usage
+// chunk (choices: []) precedes [DONE] when usage is known — the
+// OpenAI stream_options.include_usage pattern.
+async function handleChatStream(body, res, usageCtx, contextCtx, openaiParams, completionShape) {
   // Phase AQ (D-18): validate BEFORE sending headers. A bad input gets
   // a JSON 400 — the old code sent 200 first and then an SSE error
   // event, so the same bad input answered 400 on JSON and 200 on SSE.
-  const checked = validateChatInput(body);
-  if (!checked.ok) {
-    sendJson(res, checked.status, { error: checked.error, agentId: checked.agentId });
+  const params = openaiParams || validateOpenaiParams(body);
+  if (!params.ok) {
+    sendOpenaiError(res, params.status || 400, params.code, params.message, "invalid_request_error", params.param);
     return;
   }
   res.writeHead(200, {
@@ -1159,35 +1595,42 @@ async function handleChatStream(body, res, usageCtx, contextCtx) {
   });
   const id = "chatcmpl-thin-" + Date.now().toString(36);
   const created = Math.floor(Date.now() / 1000);
-  let alias = null;
+  const alias = params.modelAlias || null;
+  const object = completionShape ? "text_completion" : "chat.completion";
+  const chunkObject = completionShape ? "text_completion.chunk" : "chat.completion.chunk";
+  let modelField = alias;
   let sentRole = false;
   const writeChunk = (content) => {
-    const delta = sentRole ? { content } : { role: "assistant", content };
+    const delta = completionShape
+      ? { text: content }
+      : (sentRole ? { content } : { role: "assistant", content });
     sentRole = true;
     res.write("data: " + JSON.stringify({
-      id, object: "chat.completion.chunk", created,
-      model: alias,
+      id, object: chunkObject, created,
+      model: modelField,
       choices: [{ index: 0, delta, finish_reason: null }],
     }) + "\n\n");
   };
   const out = await runChatLoop(body, (agentId, counter) => {
-    alias = agentAlias(agentId);
-    return async (msgs, tools) => {
-      const r = await callModelStream(agentId, msgs, counter, tools, writeChunk, { usage: usageCtx, context: contextCtx });
+    if (!modelField) modelField = agentAlias(agentId);
+    return async (msgs, tools, callOpts) => {
+      const r = await callModelStream(agentId, msgs, counter, tools, writeChunk, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
       return {
         ok: r.ok,
         content: r.answer || "",
         tool_calls: r.tool_calls || null,
         error: r.reason,
+        usage: r.usage || null,
+        promptEstimate: r.promptEstimate || null,
       };
     };
-  }, usageCtx, contextCtx).catch((e) => {
+  }, usageCtx, contextCtx, params).catch((e) => {
     // A throw mid-stream must still end the response (never hang the
     // client on an open SSE connection).
     return { ok: false, error: "provider-failed", _thrown: e };
   });
   if (!out.ok) {
-    res.write("event: error\ndata: " + JSON.stringify({ error: out.error }) + "\n\n");
+    res.write("event: error\ndata: " + JSON.stringify(openaiErrorBody(out.errorCode || "server_error", out.error || "provider-failed", out.errorCode ? "invalid_request_error" : "server_error", out.errorParam || null)) + "\n\n");
     res.end();
     return;
   }
@@ -1200,10 +1643,22 @@ async function handleChatStream(body, res, usageCtx, contextCtx) {
   // The verification is a named event (not part of the OpenAI chunk
   // shape) — a client that does not understand it ignores it.
   res.write("event: verification\ndata: " + JSON.stringify(verification) + "\n\n");
+  // The terminal chunk: finish_reason stop, and (chat shape only) the
+  // tool_calls the gateway executed. Then the usage chunk, then [DONE].
+  const terminalDelta = {};
+  const toolCalls = completionShape ? null : openaiToolCalls(out.toolCalls);
+  if (toolCalls) terminalDelta.tool_calls = toolCalls;
   res.write("data: " + JSON.stringify({
-    id, object: "chat.completion.chunk", created,
-    model: alias,
-    choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+    id, object: chunkObject, created,
+    model: modelField,
+    choices: [{ index: 0, delta: terminalDelta, finish_reason: "stop" }],
+  }) + "\n\n");
+  const usage = out.usage || fallbackUsage(out.promptEstimate, answer);
+  res.write("data: " + JSON.stringify({
+    id, object: chunkObject, created,
+    model: modelField,
+    choices: [],
+    usage,
   }) + "\n\n");
   res.write("data: [DONE]\n\n");
   res.end();
@@ -1274,13 +1729,13 @@ async function streamWsChat(msg, user, onDelta) {
   let alias = null;
   const out = await runChatLoop(body, (agentId, counter) => {
     alias = agentAlias(agentId);
-    return async (msgs, tools) => {
+    return async (msgs, tools, callOpts) => {
       const r = await callModelStream(agentId, msgs, counter, tools, (token) => {
         try {
           onDelta(token);
         } catch (_) {}
-      }, { usage: usageCtx, context: contextCtx });
-      return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason };
+      }, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+      return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
     };
   }, usageCtx, contextCtx).catch((e) => ({ ok: false, error: "provider-failed", _thrown: e }));
   if (!out.ok) return { ok: false, error: out.error || "chat-failed" };
@@ -1310,9 +1765,9 @@ async function streamWsChat(msg, user, onDelta) {
 async function webChatReply({ messages, tools }, usageCtx, contextCtx) {
   const out = await runChatLoop(
     { messages, chatMessages: messages, allowedTools: tools },
-    (agentId, counter) => async (msgs, t) => {
-      const r = await callModel(agentId, msgs, counter, t, { usage: usageCtx, context: contextCtx });
-      return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason };
+    (agentId, counter) => async (msgs, t, callOpts) => {
+      const r = await callModel(agentId, msgs, counter, t, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+      return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
     },
     usageCtx, contextCtx,
   );
@@ -1339,13 +1794,13 @@ async function* streamWebTokens({ messages, tools }, usageCtx, contextCtx) {
         { messages, chatMessages: messages, allowedTools: tools },
         (id, counter) => {
           agentId = id;
-          return async (msgs, t) => {
+          return async (msgs, t, callOpts) => {
             const r = await callModelStream(
               id, msgs, counter, t,
               (token) => { queue.push(token); },
-              { usage: usageCtx, context: contextCtx },
+              { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired },
             );
-            return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason };
+            return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
           };
         },
         usageCtx, contextCtx,
@@ -1693,7 +2148,10 @@ async function handleConnect(body, req) {
 // Phase AP (D-04): the raw body reader, shared by readBody and the
 // admin-routes ctx (which parses the JSON itself). Same size cap, same
 // errors — only the parse moved out.
-function readRawBody(req) {
+// Phase AS: the raw body as a Buffer (multipart + JSON-RPC need the
+// bytes; the string form is a decode of the same read). One reader,
+// one cap — readRawBody is a thin decode over it, no duplication.
+function readRawBodyBuffer(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -1706,9 +2164,124 @@ function readRawBody(req) {
       }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+function readRawBody(req) {
+  return readRawBodyBuffer(req).then((buf) => buf.toString("utf8"));
+}
+
+// ─── Phase AS: MCP over HTTP (Streamable HTTP, JSON form) ─────────────
+// GET /api/config/mcp advertised publicUrl + "/mcp" while POST /mcp was
+// a 404. The gateway now serves it itself: modules/mcp-protocol.js
+// owns version negotiation + the initialize result, and
+// executeWsMcpTool (Phase U) owns tools/call — the same safe tools as
+// the WebSocket MCP path, so one tool surface, not two. Sessions are
+// in-memory, capped at 100 (oldest evicted), and identified by a
+// crypto.randomUUID() — never sessionIdFor (deterministic, predictable).
+// Notifications get 202 with no reply; an unknown method is -32601;
+// parse error -32700; invalid request -32600. GET /mcp is 405: the SSE
+// stream form is not offered — POST + WebSocket /ws cover MCP.
+const mcpHttpSessions = new Map();
+const MCP_HTTP_SESSION_CAP = 100;
+
+function mcpToolsList() {
+  const tools = BUILTIN_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema || { type: "object", properties: {} } }));
+  tools.push({ name: "get_working_dir", description: "The bound working directory name.", inputSchema: { type: "object", properties: {} } });
+  if (state.mcp) {
+    for (const t of state.mcp.getAllExternalTools()) {
+      tools.push({ name: t.fullName || t.name, description: t.description || "", inputSchema: t.inputSchema || { type: "object", properties: {} } });
+    }
+  }
+  return tools;
+}
+
+function mcpJsonRpcError(id, code, message) {
+  return { jsonrpc: "2.0", id: id === undefined ? null : id, error: { code, message } };
+}
+
+async function handleMcpHttp(req, res, rawBody) {
+  let msg;
+  try {
+    msg = JSON.parse(rawBody);
+  } catch (_) {
+    sendJson(res, 400, mcpJsonRpcError(null, -32700, "Parse error"));
+    return;
+  }
+  const isBatch = Array.isArray(msg);
+  const calls = isBatch ? msg : [msg];
+  if (calls.length === 0 || calls.some((c) => !c || typeof c !== "object" || c.jsonrpc !== "2.0" || typeof c.method !== "string")) {
+    sendJson(res, 400, mcpJsonRpcError(null, -32600, "Invalid Request"));
+    return;
+  }
+  const sessionId = req.headers["mcp-session-id"];
+  const isNotification = (c) => c.id === undefined || c.id === null;
+  // initialize creates the session; every other method needs one.
+  const first = calls.find((c) => !isNotification(c));
+  if (first && first.method !== "initialize" && (!sessionId || !mcpHttpSessions.has(sessionId))) {
+    sendJson(res, 400, mcpJsonRpcError(first.id, -32002, "Unknown session: initialize first"));
+    return;
+  }
+  const results = [];
+  let newSessionId = null;
+  for (const call of calls) {
+    const id = call.id === undefined ? null : call.id;
+    const reply = (result) => ({ jsonrpc: "2.0", id, result });
+    const fail = (code, message) => mcpJsonRpcError(id, code, message);
+    if (isNotification(call)) continue;
+    if (call.method === "initialize") {
+      const requested = call.params && call.params.protocolVersion;
+      const negotiated = negotiateProtocolVersion(requested);
+      if (!negotiated.supported) {
+        results.push(fail(-32602, "Unsupported protocol version"));
+        continue;
+      }
+      const sid = crypto.randomUUID();
+      let workingDir = null;
+      if (call.params && Array.isArray(call.params.roots) && call.params.roots.length) {
+        try {
+          const ws = bootstrapWorkspace({ roots: call.params.roots, headerDir: req.headers["x-mcp-client-dir"], env: process.env, cwd: APP_ROOT });
+          workingDir = ws.dir || null;
+        } catch (_) {
+          workingDir = null;
+        }
+      }
+      mcpHttpSessions.set(sid, { workingDir, createdAt: Date.now() });
+      while (mcpHttpSessions.size > MCP_HTTP_SESSION_CAP) {
+        mcpHttpSessions.delete(mcpHttpSessions.keys().next().value);
+      }
+      newSessionId = sid;
+      results.push(reply(buildInitializeResult({ requestedVersion: requested, workspace: workingDir ? { dir: workingDir } : undefined })));
+    } else if (call.method === "ping") {
+      results.push(reply({}));
+    } else if (call.method === "tools/list") {
+      results.push(reply({ tools: mcpToolsList() }));
+    } else if (call.method === "tools/call") {
+      const name = call.params && typeof call.params.name === "string" ? call.params.name : "";
+      const args = call.params && typeof call.params.arguments === "object" && call.params.arguments ? call.params.arguments : {};
+      const session = mcpHttpSessions.get(sessionId);
+      const r = await executeWsMcpTool(session ? session.workingDir : null, name, args);
+      if (r.error) {
+        results.push(reply({ content: [{ type: "text", text: "error: " + r.error }], isError: true }));
+      } else {
+        results.push(reply({ content: r.content || [] }));
+      }
+    } else {
+      results.push(fail(-32601, "Method not found: " + call.method));
+    }
+  }
+  // Notifications only: 202, no body (a notification is not a request).
+  if (results.length === 0) {
+    res.writeHead(202);
+    res.end();
+    return;
+  }
+  // The session id rides the response header so the client can send it
+  // back on the next call (header, not body — the MCP convention).
+  if (newSessionId) res.setHeader("mcp-session-id", newSessionId);
+  sendJson(res, 200, isBatch ? results : results[0]);
 }
 
 function readBody(req) {
@@ -1892,7 +2465,10 @@ function createHttpHandler() {
           endpoints: [
             "GET /health", "GET /api/version",
             "GET /v1/models", "GET /api/v0/models", "GET /api/v1/models",
-            "POST /v1/chat/completions", "POST /v1/mission", "POST /api/mission",
+            "POST /v1/chat/completions", "POST /v1/completions", "POST /v1/embeddings",
+            "POST /v1/audio/transcriptions", "POST /v1/audio/speech",
+            "POST /mcp", "POST /api/chat/upload",
+            "POST /v1/mission", "POST /api/mission",
             "POST /api/auth/verify", "POST /api/auth/session", "POST /api/auth/logout",
             "GET /api/admin/users", "POST /api/admin/users",
             "GET /api/rate-limit", "POST /api/rate-limit/reset", "GET /api/admin/rate-limits",
@@ -2218,14 +2794,232 @@ function createHttpHandler() {
         // + the client heartbeat (the client list survives a restart).
         const contextCtx = await resolveContextCtx(body, user);
         if (state.contextPack) state.contextPack.updateClientHeartbeat(usageCtx.userId, user ? user.name : "");
+        // Phase AS: validate once (sampling, client model, tool_choice)
+        // and pass the parsed params down — the JSON and SSE paths
+        // refuse the same bad input before any work (and before headers).
+        const params = validateOpenaiParams(body || {});
+        if (!params.ok) {
+          sendOpenaiError(res, params.status || 400, params.code, params.message, "invalid_request_error", params.param);
+          return;
+        }
         // Phase P: stream:true gets an SSE stream (handleChatStream writes
         // it and ends the response); anything else gets the JSON reply.
         if (body && body.stream === true) {
-          await handleChatStream(body, res, usageCtx, contextCtx);
+          await handleChatStream(body, res, usageCtx, contextCtx, params, false);
           return;
         }
-        const out = await handleChat(body || {}, usageCtx, contextCtx);
+        const out = await handleChat(body || {}, usageCtx, contextCtx, params);
         sendJson(res, out.status, out.body);
+        return;
+      }
+      // ─── Phase AS: the rest of the OpenAI-compatible surface ───────
+      if (req.method === "POST" && url.pathname === "/v1/completions") {
+        const body = await bodyOr400();
+        if (body === null) return;
+        // A legacy prompt completion is the same one-gate chat with a
+        // synthesized user message; the answer is reshaped to the
+        // legacy text_completion shape. Tools run server-side and are
+        // NOT surfaced in the legacy shape (no tool_calls field there).
+        const prompt = typeof body.prompt === "string" ? body.prompt
+          : Array.isArray(body.prompt) ? body.prompt.filter((p) => typeof p === "string").join("\n")
+          : "";
+        if (!prompt.trim()) {
+          sendOpenaiError(res, 400, "invalid_request_error", "prompt is required", "invalid_request_error", "prompt");
+          return;
+        }
+        const chatBody = { ...body, messages: [{ role: "user", content: prompt }] };
+        const usageCtx = { route: "completions", userId: user ? user.id : "" };
+        if (state.usage) state.usage.recordSessionTouch(usageCtx.userId, "completions");
+        const contextCtx = await resolveContextCtx(chatBody, user);
+        if (state.contextPack) state.contextPack.updateClientHeartbeat(usageCtx.userId, user ? user.name : "");
+        const params = validateOpenaiParams(chatBody);
+        if (!params.ok) {
+          sendOpenaiError(res, params.status || 400, params.code, params.message, "invalid_request_error", params.param);
+          return;
+        }
+        if (body.stream === true) {
+          await handleChatStream(chatBody, res, usageCtx, contextCtx, params, true);
+          return;
+        }
+        const out = await handleChat(chatBody, usageCtx, contextCtx, params);
+        if (out.status !== 200) {
+          sendJson(res, out.status, out.body);
+          return;
+        }
+        const choice = out.body.choices && out.body.choices[0];
+        sendJson(res, 200, {
+          id: out.body.id,
+          object: "text_completion",
+          created: out.body.created,
+          model: out.body.model,
+          choices: [{ index: 0, text: choice && choice.message ? choice.message.content : "", finish_reason: "stop" }],
+          usage: out.body.usage,
+        });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/embeddings") {
+        const body = await bodyOr400();
+        if (body === null) return;
+        const input = body.input;
+        if (typeof input !== "string" && !Array.isArray(input)) {
+          sendOpenaiError(res, 400, "invalid_request_error", "input is required (a string or an array of strings)", "invalid_request_error", "input");
+          return;
+        }
+        if (Array.isArray(input) && (input.length === 0 || input.some((s) => typeof s !== "string" || !s))) {
+          sendOpenaiError(res, 400, "invalid_request_error", "input must be a non-empty string or an array of non-empty strings", "invalid_request_error", "input");
+          return;
+        }
+        if (typeof input === "string" && !input.trim()) {
+          sendOpenaiError(res, 400, "invalid_request_error", "input must not be empty", "invalid_request_error", "input");
+          return;
+        }
+        const model = resolveClientModel(body);
+        if (!model.ok) {
+          sendOpenaiError(res, model.status, model.code, model.message, "invalid_request_error", model.param);
+          return;
+        }
+        // The client model is the model to embed with; without one the
+        // routed agent's model is used (same rule as chat).
+        const real = model.real || (() => {
+          const route = routeSingle(typeof input === "string" ? input : input[0], state.pool, {});
+          if (!route.ok) return null;
+          const r = resolveAgentModel(route.agentId);
+          return r.ok ? r.model : null;
+        })();
+        if (!real) {
+          sendOpenaiError(res, 404, "model_not_found", "no model could be resolved for this request", "invalid_request_error", "model");
+          return;
+        }
+        const row = resolveModelRow(real);
+        if (!row) {
+          sendOpenaiError(res, 404, "model_not_found", "model not served", "invalid_request_error", "model");
+          return;
+        }
+        let dims = undefined;
+        if (body.dimensions !== undefined && body.dimensions !== null) {
+          dims = Number(body.dimensions);
+          if (!Number.isInteger(dims) || dims < 1) {
+            sendOpenaiError(res, 400, "invalid_request_error", "dimensions must be a positive integer", "invalid_request_error", "dimensions");
+            return;
+          }
+        }
+        const r = await embeddings({ providerId: row.provider, model: real, apiModel: row.api_model, input, dimensions: dims });
+        if (!r.ok) {
+          if (r.error === "embeddings-unsupported") {
+            sendOpenaiError(res, 501, "not_implemented", "this provider does not support embeddings", "server_error", "model");
+            return;
+          }
+          sendOpenaiError(res, r.statusCode && r.statusCode >= 400 ? r.statusCode : 502, "server_error", r.error || "provider-failed", "server_error", null);
+          return;
+        }
+        const data = r.normalized && Array.isArray(r.normalized.data) ? r.normalized.data : [];
+        const usage = r.usage || {
+          prompt_tokens: estimateTokens(typeof input === "string" ? input : input.join("\n")),
+          total_tokens: estimateTokens(typeof input === "string" ? input : input.join("\n")),
+        };
+        sendJson(res, 200, {
+          object: "list",
+          data: data.map((d, i) => ({ object: "embedding", index: typeof d.index === "number" ? d.index : i, embedding: d.embedding })),
+          model: model.alias || modelAlias(real),
+          usage,
+        });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/audio/transcriptions") {
+        // Phase AS: no configured provider declares audio capability
+        // and no adapter implements transcription — the route exists
+        // and fails closed instead of faking audio. Enabling it needs
+        // an adapter method + capabilities.audio = true on the provider
+        // (see findAudioProvider); the route then needs a real
+        // multipart/audio proxy, not a stub.
+        if (!findAudioProvider()) {
+          sendOpenaiError(res, 501, "not_implemented", "no configured provider supports audio transcription", "server_error", "model");
+          return;
+        }
+        sendOpenaiError(res, 501, "not_implemented", "audio transcription is not implemented for this provider", "server_error", "model");
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/audio/speech") {
+        if (!findAudioProvider()) {
+          sendOpenaiError(res, 501, "not_implemented", "no configured provider supports audio speech", "server_error", "model");
+          return;
+        }
+        sendOpenaiError(res, 501, "not_implemented", "audio speech is not implemented for this provider", "server_error", "model");
+        return;
+      }
+      if (url.pathname === "/mcp") {
+        // Phase AS: MCP over HTTP (Streamable HTTP, JSON form). POST
+        // is the gateway-native endpoint (modules/mcp-protocol.js +
+        // executeWsMcpTool); GET is 405 — the SSE stream form is not
+        // offered, POST + WebSocket /ws cover MCP. This makes the URL
+        // /api/config/mcp advertises live instead of a 404.
+        if (req.method === "GET") {
+          sendJson(res, 405, { error: "method-not-allowed", reason: "GET /mcp is not offered; use POST /mcp (JSON-RPC) or the WebSocket MCP endpoint" });
+          return;
+        }
+        if (req.method === "POST") {
+          let raw;
+          try {
+            raw = await readRawBodyBuffer(req);
+          } catch (e) {
+            sendJson(res, 400, mcpJsonRpcError(null, -32700, e && e.message === "body-too-large" ? "request body too large" : "Parse error"));
+            return;
+          }
+          await handleMcpHttp(req, res, raw.toString("utf8"));
+          return;
+        }
+      }
+      if (req.method === "POST" && url.pathname === "/api/chat/upload") {
+        // Phase AS (gap #118): one file per call, multipart/form-data
+        // only. Bounded by MAX_BODY_SIZE on the raw read and by
+        // ATTACHMENT_MAX_BYTES per file (saveUpload). Stored under
+        // <APP_ROOT>/.zombie/uploads, never executed, never escaping
+        // the root (saveUpload owns the path). The response carries the
+        // upload id (sha256) for body.attachments — never an absolute
+        // server path.
+        const contentType = req.headers["content-type"] || "";
+        const boundary = parseBoundary(contentType);
+        if (!boundary) {
+          sendJson(res, 415, { error: "multipart-required", reason: "content-type must be multipart/form-data" });
+          return;
+        }
+        let raw;
+        try {
+          raw = await readRawBodyBuffer(req);
+        } catch (e) {
+          sendJson(res, 400, { error: e && e.message === "body-too-large" ? "body-too-large" : "read-failed" });
+          return;
+        }
+        let parsed;
+        try {
+          parsed = parseMultipart(raw, boundary);
+        } catch (e) {
+          sendJson(res, e && e.status ? e.status : 400, { error: e && e.code ? e.code : "multipart-error", reason: e && e.message ? e.message : "multipart parse failed" });
+          return;
+        }
+        const file = parsed.files.find((f) => f.field === "file");
+        if (!file) {
+          sendJson(res, 400, { error: "file-required", reason: "multipart body must contain one file part named \"file\"" });
+          return;
+        }
+        let saved;
+        try {
+          saved = saveUpload({ root: APP_ROOT, name: file.filename, mime: file.mime, data: file.data });
+        } catch (e) {
+          sendJson(res, e && e.status ? e.status : 400, { error: e && e.code ? e.code : "attachment-error", reason: e && e.message ? e.message : "upload failed" });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          id: saved.id,
+          sha256: saved.sha256,
+          name: saved.name,
+          mime: saved.mime,
+          kind: saved.kind,
+          bytes: saved.bytes,
+          ext: saved.ext,
+          deduped: saved.deduped,
+        });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/connect") {
@@ -3776,7 +4570,7 @@ async function main() {
   const bound = await state.transport.listen(server, { host: state.host, port: state.port });
   bootLog("listen", "ok", "http://" + state.host + ":" + state.port +
     (bound.uds ? " + uds " + bound.uds : " (uds off)") +
-    " — GET /health, POST /v1/chat/completions, POST /v1/mission", Date.now() - t0);
+    " — GET /health, POST /v1/chat/completions, POST /v1/completions, POST /v1/embeddings, POST /v1/audio/*, POST /mcp, POST /api/chat/upload, POST /v1/mission", Date.now() - t0);
   console.log("[BOOT] auth: on — /health and / are public; all other routes need a Bearer session or x-api-key.");
   return server;
 }

@@ -197,7 +197,7 @@ async function mainTest() {
     messages: [{ role: "user", content: "TRIGGER-PROVIDER-ERROR please" }],
   });
   check("M1 chat 503", bad.status === 503);
-  check("M1 chat fixed code", bad.body.error === "provider-failed");
+  check("M1 chat fixed code", bad.body.error && bad.body.error.message === "provider-failed");
   check("M1 chat no secret", noRealName("M1", bad.body));
   // The same mapping at the callModel level (this is what phase2.stopped
   // in a mission also reads, so M2 rides on it).

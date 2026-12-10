@@ -247,7 +247,9 @@ async function mainTest() {
   check("error stream carries an error event", !!errEvent);
   if (errEvent) {
     const e = JSON.parse(errEvent.data);
-    check("error event is a fixed code", typeof e.error === "string" && !e.error.includes(SECRET));
+    // Phase AS: the SSE error event carries the OpenAI-shaped error
+    // object — the fixed code is error.message, and no secret leaks.
+    check("error event is a fixed code", e.error && e.error.message === "provider-failed" && !JSON.stringify(e).includes(SECRET));
   }
   check("error stream never carries the secret", !errStream.raw.includes(SECRET));
   check("error stream has no [DONE]", !errStream.events.some((e) => e.data === "[DONE]"));

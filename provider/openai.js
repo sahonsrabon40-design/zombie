@@ -49,6 +49,11 @@ function buildBody(params) {
   if (params.temperature != null && params.temperature !== "")
     body.temperature = params.temperature;
   if (params.max_tokens != null) body.max_tokens = params.max_tokens;
+  // Phase AS: top_p was accepted by the provider boundary (schema) and
+  // by gemini/llamacpp, but this adapter — the one custom_1, groq and
+  // opencode all delegate to — never sent it. A client-set top_p was
+  // silently dropped on the most-used path.
+  if (params.top_p != null) body.top_p = params.top_p;
   if (params.stream) {
     body.stream = true;
     // include_usage gives us a final chunk with token counts (OpenAI §stream_options)
@@ -128,6 +133,11 @@ async function chatStream(cfg, params, onDelta) {
   let finish = null;
   const calls = [];
   let sawPayload = false;
+  // Phase AS: a stream negotiated with stream_options.include_usage
+  // ends with a usage frame (choices: []). The frame was only counted
+  // as "payload seen" — the token counts never reached the caller, so
+  // a streamed reply could never report usage. Keep the last one.
+  let usage = null;
   // HTTP 200 + an error FRAME (OpenCode FreeUsageLimitError, quota notices,
   // {"type":"error"} events) — without this the failure is swallowed as
   // "empty content" and the rate-limit cooldown never fires.
@@ -176,6 +186,7 @@ async function chatStream(cfg, params, onDelta) {
         if (c.finish_reason) finish = c.finish_reason;
       }
       if (frame.usage) sawPayload = true;
+      if (frame.usage && typeof frame.usage === "object") usage = frame.usage;
     },
     { sse: true },
   );
@@ -215,8 +226,55 @@ async function chatStream(cfg, params, onDelta) {
     reasoning_content: reasoning || null,
     tool_calls: calls.length ? calls : null,
     finish_reason: finish,
+    usage: usage || null,
     raw: res.text,
     upstream: res.headers["x-zc-upstream-provider"] || null,
+  };
+}
+
+// ─── Embeddings (Phase AS) ────────────────────────────────────────────
+// POST {base}/embeddings — OpenAI doc §Embeddings. Only providers whose
+// wire dialect is OpenAI-compatible offer it; adapters without this
+// method fail closed in provider/index.js (embeddings() checks for it
+// before calling). A response without a data array, or without a numeric
+// vector on an item, is a failure — never a fabricated vector.
+async function embeddings(cfg, params) {
+  const base = String(cfg.baseUrl || "").replace(/\/+$/, "");
+  const body = { model: params.apiModel || params.model, input: params.input };
+  if (params.dimensions != null) body.dimensions = params.dimensions;
+  const res = await transport.request(
+    { baseUrl: cfg.baseUrl, key: cfg.key, headers: authHeaders(cfg),
+      socketPath: cfg.socketPath, timeout: cfg.timeout },
+    base + "/embeddings", body,
+  );
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    return {
+      ok: false,
+      statusCode: res.statusCode,
+      error: transport.errorMessage(res.statusCode, res.body),
+      rate_limited: res.statusCode === 429,
+      raw: res.body,
+    };
+  }
+  let parsed;
+  try { parsed = JSON.parse(res.body); }
+  catch (e) {
+    return { ok: false, statusCode: res.statusCode, error: "invalid JSON: " + e.message, raw: res.body };
+  }
+  if (!parsed || !Array.isArray(parsed.data) || !parsed.data.length ||
+      !parsed.data.every((d) => d && Array.isArray(d.embedding))) {
+    return { ok: false, statusCode: res.statusCode, error: "embeddings response has no embedding vector", raw: parsed };
+  }
+  return {
+    ok: true,
+    statusCode: res.statusCode,
+    raw: parsed,
+    normalized: {
+      object: "list",
+      data: parsed.data,
+      model: parsed.model || body.model,
+      usage: parsed.usage || null,
+    },
   };
 }
 
@@ -292,6 +350,7 @@ module.exports = {
   dialect: DIALECT,
   chat,
   chatStream,
+  embeddings,
   listModels,
   buildBody,
   authHeaders,

@@ -146,6 +146,12 @@ function buildBody(params) {
     // §ModelOptions.temperature
     body.options = Object.assign({}, body.options, { temperature: params.temperature });
   }
+  // Phase AS: top_p was never forwarded on the native Ollama path
+  // (the OpenAI-dialect path gets it from openai.buildBody, but the
+  // native /api/chat path builds its own body — §ModelOptions.top_p).
+  if (params.top_p != null) {
+    body.options = Object.assign({}, body.options, { top_p: params.top_p });
+  }
   if (params.max_tokens != null) {
     body.options = Object.assign({}, body.options, { num_predict: params.max_tokens });
   }

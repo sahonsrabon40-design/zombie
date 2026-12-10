@@ -480,6 +480,10 @@ async function chatStreamImpl(opts, onDelta) {
     tool_calls: toolCalls,
     reasoning_content: res.reasoning_content || null,
     finish_reason: res.finish_reason || null,
+    // Phase AS: the adapter captures the terminal usage frame (openai
+    // adapter, stream_options.include_usage); adapters that do not
+    // report it leave usage null and api.js counts honestly instead.
+    usage: res.usage || null,
     error: res.error || (boundaryRejected
       ? "boundary_reject response: " + invalidFrames + " invalid stream frame(s)"
       : undefined),
@@ -489,6 +493,52 @@ async function chatStreamImpl(opts, onDelta) {
     provider: providerId,
     upstream: res.upstream || null,
     dialect: adapter.dialect,
+    model: opts.model,
+  };
+}
+
+// ─── Public: embeddings (Phase AS) ─────────────────────────────────────
+// Only adapters that implement embeddings() can serve it — today only
+// the OpenAI adapter (custom_N / OpenAI / Groq / OpenCode, which all
+// delegate to it). Every other adapter fails closed here with
+// embeddings-unsupported, never with a fabricated vector. The model
+// must be a served row (api.js resolves the client alias first); the
+// provider is picked by that row, the same as a chat call.
+async function embeddings(opts) {
+  const cfg = resolveConfig(opts.config || opts.providerId);
+  const adapter = adapterFor(cfg);
+  const providerId = cfg.id || opts.providerId || adapter.id;
+  if (typeof adapter.embeddings !== "function") {
+    return { ok: false, error: "embeddings-unsupported", provider: providerId, model: opts.model };
+  }
+  const input = opts.input;
+  const validInput =
+    (typeof input === "string" && input.length > 0) ||
+    (Array.isArray(input) && input.length > 0 &&
+      input.every((s) => typeof s === "string" && s.length > 0));
+  if (!validInput) {
+    return { ok: false, error: "input is required", provider: providerId, model: opts.model };
+  }
+  let res;
+  try {
+    res = await adapter.embeddings(cfg, {
+      model: opts.model,
+      apiModel: opts.apiModel || opts.model,
+      input,
+      dimensions: opts.dimensions,
+    });
+  } catch (e) {
+    return { ok: false, error: e.message, provider: providerId, model: opts.model };
+  }
+  return {
+    ok: !!res.ok,
+    statusCode: res.statusCode,
+    normalized: res.normalized || null,
+    raw: res.raw,
+    usage: (res.normalized && res.normalized.usage) || null,
+    error: res.error,
+    rate_limited: !!res.rate_limited,
+    provider: providerId,
     model: opts.model,
   };
 }
@@ -568,6 +618,7 @@ async function chatStream(opts, onDelta) {
 module.exports = {
   chat,
   chatStream,
+  embeddings,
   listModels,
   supports,
   capabilities,

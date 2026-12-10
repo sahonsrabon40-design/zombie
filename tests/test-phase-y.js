@@ -129,9 +129,8 @@ async function waitHealth(timeoutMs) {
   return false;
 }
 
-async function chat(adminKey, alias) {
+async function chat(adminKey) {
   return post("/v1/chat/completions", adminKey, {
-    model: alias,
     messages: [{ role: "user", content: "hello, what time is it in Dhaka?" }],
     stream: false,
   });
@@ -221,8 +220,7 @@ async function mainTest() {
   // ── Chat usable by the saved provider WITHOUT a restart ──
   const agents = await get("/api/agents", adminKey);
   check("agents list loads", agents.status === 200 && Array.isArray(agents.body.agents) && agents.body.agents.length > 0);
-  const alias = agents.body.agents[0].model || agents.body.agents[0].id;
-  const chat1 = await chat(adminKey, alias);
+  const chat1 = await chat(adminKey);
   check("chat works through the saved provider without a restart", chat1.status === 200);
   const answer1 = chat1.body.choices && chat1.body.choices[0] && chat1.body.choices[0].message
     ? chat1.body.choices[0].message.content : "";
@@ -256,7 +254,7 @@ async function mainTest() {
   const kept = (listAfterRestart.body.providers || []).find((p) => p.id === "custom_90");
   check("restart keeps the saved provider", listAfterRestart.status === 200 && kept && kept.source === "db");
   check("restart keeps its models", kept && kept.modelList.includes(REAL_MODEL) && kept.modelList.includes("phase-y-model-2"));
-  const chat2 = await chat(adminKey, alias);
+  const chat2 = await chat(adminKey);
   check("chat still works after the restart", chat2.status === 200);
   const answer2 = chat2.body.choices && chat2.body.choices[0] && chat2.body.choices[0].message
     ? chat2.body.choices[0].message.content : "";
@@ -277,7 +275,7 @@ async function mainTest() {
       db.close();
     }
   }
-  const chat3 = await chat(adminKey, alias);
+  const chat3 = await chat(adminKey);
   check("chat fails after the delete (model no longer served)", chat3.status === 503);
 
   server.close();

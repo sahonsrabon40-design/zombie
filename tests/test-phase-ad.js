@@ -212,7 +212,7 @@ async function mainTest() {
   const stream = await req("POST", "/v1/chat/completions", {
     origin: ALLOWED_ORIGIN,
     key: admin.apiKey,
-    body: { model: REAL_MODEL, messages: [{ role: "user", content: "Say hello" }], stream: true },
+    body: { messages: [{ role: "user", content: "Say hello" }], stream: true },
   });
   check("sse is 200", stream.status === 200);
   check("sse content-type is event-stream", (stream.headers.get("content-type") || "").includes("text/event-stream"));
@@ -222,7 +222,7 @@ async function mainTest() {
   const streamBad = await req("POST", "/v1/chat/completions", {
     origin: EVIL_ORIGIN,
     key: admin.apiKey,
-    body: { model: REAL_MODEL, messages: [{ role: "user", content: "Say hello" }], stream: true },
+    body: { messages: [{ role: "user", content: "Say hello" }], stream: true },
   });
   check("sse disallowed origin gets no allow-origin", streamBad.headers.get("access-control-allow-origin") === null);
 

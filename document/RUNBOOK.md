@@ -102,10 +102,10 @@ PRESENT-NOT-WIRED ২৭, PARTIAL ১৮, GAP ০, DROPPED ১ (R2T — ভা�
 - কোডে বাংলা নয়, ডেমো কোড নয়, হিডেন ওয়াটারমার্ক নয়।
 - কাজ শেষ দেখালেই A-to-Z আবার যাচাই, তারপরেই সম্পূর্ণ বলা।
 
-## ১০. বর্তমান অবস্থা (২০২৬-১২-১০)
+## ১০. বর্তমান অবস্থা (২০২৬-১২-১১)
 
-- `api.js`: ৩,৭৯৩ লাইন। মোট টেস্ট: **৩,৪৮৩ assert, ০ fail, ৭০ ফাইল**।
-- লাইভ বুট: `LIVE_BOOT_AR_OK`। পুশ: Zombie-Coder `2606f27f` (সিঙ্ক ৭৬)।
+- `api.js`: ৪,৫৮৫ লাইন। মোট টেস্ট: **৩,৫৯১ assert, ০ fail, ৬৬ ফাইল OK**।
+- লাইভ বুট: `LIVE_BOOT_STARTALL_OK`। পুশ: Zombie-Coder `af1176cf` (সিঙ্ক ৭৭)।
 - start-all ঠিক হয়েছে (২০২৬-১২-১০): `node start.js --start-all -s`-ই এখন চালুর পথ — বিল্ড `package.json` `dist/`-এ কপি করে, লঞ্চার `distApi.main()` ডাকে; লাইভ বুট `LIVE_BOOT_STARTALL_OK`।
 - সার্ভার: `https://gpu.zombiecoder.my.id` ডাউন (Cloudflare ১০৩৩, ২০২৬-১২-০৭ থেকে) —
   লাইভ-মডেল যাচাই আটকে আছে; কোড যাচাই ক্যানড প্রোভাইডারে চলে।

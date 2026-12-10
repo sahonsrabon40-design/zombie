@@ -167,11 +167,9 @@ async function mainTest() {
   const source = agents.body.agents[0];
   const target = agents.body.agents[1];
   markerTarget = target.id;
-  const alias = source.model || source.id;
 
   // ── Chat: one marker → parsed → executed → replaced ──
   const chat1 = await post("/v1/chat/completions", adminKey, {
-    model: alias,
     agentId: source.id,
     messages: [{ role: "user", content: "MARKER-TEST please plan the deploy" }],
     stream: false,
@@ -194,7 +192,6 @@ async function mainTest() {
   // ── Chat: the delegated agent uses the dispatcher tool (get_time)
   // through the tool loop, then answers ──
   const chatTool = await post("/v1/chat/completions", adminKey, {
-    model: alias,
     agentId: source.id,
     messages: [{ role: "user", content: "TOOL-TEST please plan the deploy" }],
     stream: false,
@@ -212,7 +209,6 @@ async function mainTest() {
 
   // ── Chat: four markers → per-turn cap (3) stops the fourth ──
   const chatMany = await post("/v1/chat/completions", adminKey, {
-    model: alias,
     agentId: source.id,
     messages: [{ role: "user", content: "MANY-CALLS please plan the deploy" }],
     stream: false,
@@ -227,7 +223,6 @@ async function mainTest() {
 
   // ── Chat: unknown agent → marker stays, failure recorded ──
   const chatBad = await post("/v1/chat/completions", adminKey, {
-    model: alias,
     agentId: source.id,
     messages: [{ role: "user", content: "BAD-AGENT please plan the deploy" }],
     stream: false,

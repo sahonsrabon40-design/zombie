@@ -26,6 +26,14 @@ const DEFAULTS = Object.freeze({
 // config or to the DB, not to a brand.
 const ADAPTER_CAPABILITIES = Object.freeze({
   gemini: { media: true },
+  // Phase AS: the OpenAI wire dialect natively carries image_url /
+  // input_audio parts — the FORMAT supports them, so the dialect must
+  // not veto them. Whether a given MODEL can use them is still the DB
+  // flag's job (provider/index.js capabilitiesFor: base AND
+  // supports_media, NULL = deny). Without this entry a vision model
+  // served through the OpenAI dialect could never receive an image,
+  // even with supports_media = 1 recorded from evidence.
+  openai: { media: true },
   ollama: { dynamicModels: true },
   llamacpp: { dynamicModels: true },
   "llama-cpp": { dynamicModels: true },

@@ -263,7 +263,7 @@ async function mainTest() {
   // ── SSE through the adapter ──
   const stream = await req("POST", "/v1/chat/completions", {
     key: adminKey,
-    body: { model: REAL_MODEL, messages: [{ role: "user", content: "Say hello" }], stream: true },
+    body: { messages: [{ role: "user", content: "Say hello" }], stream: true },
   });
   check("sse is 200", stream.status === 200);
   check("sse ends with [DONE]", stream.text.includes("[DONE]"));

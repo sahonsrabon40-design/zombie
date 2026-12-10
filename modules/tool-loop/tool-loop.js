@@ -201,9 +201,13 @@ function createBuiltinExecutor() {
  * @param {Function} opts.execute   async (call) -> {ok, result} | {ok:false, reason}
  * @param {number}   [opts.maxIterations]  model rounds, default 5
  * @returns {{run(messages, tools)}}
- * run() returns {ok:true, answer, callsUsed, toolCalls:[{name, ok, result|reason}]}
- * or {ok:false, reason, callsUsed, toolCalls}. When tools is null/empty
- * it is a single chat call, exactly the old path.
+ * run() returns {ok:true, answer, callsUsed, toolCalls:[{name, args, ok, result|reason, id}], usage, promptEstimate}
+ * or {ok:false, reason, callsUsed, toolCalls, usage, promptEstimate}. When tools is null/empty
+ * it is a single chat call, exactly the old path. Phase AS: each record keeps
+ * the parsed args and the provider call id, so the gateway can answer the
+ * client with OpenAI-shaped tool_calls (the tool that actually ran, not the
+ * dispatcher wrapper); usage is summed across rounds (a round without a
+ * usage report contributes nothing, never an invented count).
  */
 function createToolLoop(opts) {
   const options = opts || {};
@@ -223,37 +227,59 @@ async function runLoop(opts, maxIterations, messages, tools) {
   const history = Array.isArray(messages) ? messages.slice() : [];
   const toolCalls = [];
   let callsUsed = 0;
+  // Phase AS: usage is summed across rounds — prompt + completion +
+  // total, numbers only. A round whose provider reports no usage adds
+  // nothing; the sum is never padded to look complete. promptEstimate
+  // is the LAST round's prompt-token estimate (history is re-sent every
+  // round, so summing it would triple-count); the gateway uses it only
+  // when the provider reports no usage at all.
+  let usage = null;
+  let promptEstimate = null;
+  const addUsage = (u) => {
+    if (!u || typeof u !== "object") return;
+    if (!usage) usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+    for (const key of ["prompt_tokens", "completion_tokens", "total_tokens"]) {
+      if (Number.isFinite(u[key])) usage[key] += u[key];
+    }
+  };
+  const addPromptEstimate = (n) => {
+    if (Number.isFinite(n)) promptEstimate = n;
+  };
   const toolList = Array.isArray(tools) && tools.length > 0 ? tools : null;
 
   if (!toolList) {
     const first = await opts.chat(history, null);
     callsUsed += 1;
     if (!first || !first.ok) {
-      return { ok: false, reason: (first && first.error) || "provider-failed", callsUsed, toolCalls };
+      return { ok: false, reason: (first && first.error) || "provider-failed", callsUsed, toolCalls, usage, promptEstimate };
     }
+    addUsage(first.usage);
+    addPromptEstimate(first.promptEstimate);
     const text = typeof first.content === "string" ? first.content : "";
-    if (!text.trim()) return { ok: false, reason: "empty-agent-answer", callsUsed, toolCalls };
-    return { ok: true, answer: text, callsUsed, toolCalls };
+    if (!text.trim()) return { ok: false, reason: "empty-agent-answer", callsUsed, toolCalls, usage, promptEstimate };
+    return { ok: true, answer: text, callsUsed, toolCalls, usage, promptEstimate };
   }
 
   for (let iter = 0; iter < maxIterations; iter += 1) {
     const res = await opts.chat(history, toolList);
     callsUsed += 1;
     if (!res || !res.ok) {
-      return { ok: false, reason: (res && res.error) || "provider-failed", callsUsed, toolCalls };
+      return { ok: false, reason: (res && res.error) || "provider-failed", callsUsed, toolCalls, usage, promptEstimate };
     }
+    addUsage(res.usage);
+    addPromptEstimate(res.promptEstimate);
     const calls = Array.isArray(res.tool_calls) ? res.tool_calls : [];
     const text = typeof res.content === "string" ? res.content : "";
     if (calls.length === 0) {
-      if (!text.trim()) return { ok: false, reason: "empty-agent-answer", callsUsed, toolCalls };
-      return { ok: true, answer: text, callsUsed, toolCalls };
+      if (!text.trim()) return { ok: false, reason: "empty-agent-answer", callsUsed, toolCalls, usage, promptEstimate };
+      return { ok: true, answer: text, callsUsed, toolCalls, usage, promptEstimate };
     }
     history.push({ role: "assistant", content: text, tool_calls: calls });
     for (const tc of calls) {
       const callId = (tc && typeof tc.id === "string" && tc.id) || "loop_call_" + toolCalls.length;
       const parsed = parseAgentCall(tc);
       if (!parsed.ok) {
-        toolCalls.push({ name: null, ok: false, reason: parsed.reason });
+        toolCalls.push({ name: null, ok: false, reason: parsed.reason, id: callId });
         history.push({
           role: "tool",
           tool_call_id: callId,
@@ -263,7 +289,7 @@ async function runLoop(opts, maxIterations, messages, tools) {
       }
       const routed = opts.dispatch({ tool: parsed.tool, args: parsed.args });
       if (!routed.ok) {
-        toolCalls.push({ name: parsed.tool, ok: false, reason: routed.reason });
+        toolCalls.push({ name: parsed.tool, args: parsed.args, ok: false, reason: routed.reason, id: callId });
         history.push({
           role: "tool",
           tool_call_id: callId,
@@ -279,7 +305,7 @@ async function runLoop(opts, maxIterations, messages, tools) {
       }
       if (!executed || !executed.ok) {
         const reason = (executed && executed.reason) || "tool-failed";
-        toolCalls.push({ name: parsed.tool, ok: false, reason });
+        toolCalls.push({ name: parsed.tool, args: parsed.args, ok: false, reason, id: callId });
         history.push({
           role: "tool",
           tool_call_id: callId,
@@ -287,7 +313,7 @@ async function runLoop(opts, maxIterations, messages, tools) {
         });
         continue;
       }
-      toolCalls.push({ name: parsed.tool, ok: true, result: executed.result });
+      toolCalls.push({ name: parsed.tool, args: parsed.args, ok: true, result: executed.result, id: callId });
       history.push({
         role: "tool",
         tool_call_id: callId,
@@ -298,7 +324,7 @@ async function runLoop(opts, maxIterations, messages, tools) {
       });
     }
   }
-  return { ok: false, reason: "tool-loop-budget-exceeded", callsUsed, toolCalls };
+  return { ok: false, reason: "tool-loop-budget-exceeded", callsUsed, toolCalls, usage, promptEstimate };
 }
 
 module.exports = {

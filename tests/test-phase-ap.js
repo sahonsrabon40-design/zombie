@@ -321,7 +321,9 @@ async function mainTest() {
   const disable = await req("POST", "/api/admin/agents", { key: adminKey, body: { id: "code-guru", enabled: 0 } });
   check("disable POST is 200", disable.status === 200);
   const chatDisabled = await chatAs("code-guru", adminKey);
-  check("disabled agent refuses with agent-disabled", chatDisabled.status === 503 && chatDisabled.body.error === "agent-disabled");
+  // Phase AS: the /v1 error shape is OpenAI's {error:{message,...}} —
+  // the reason is the same, only the envelope changed.
+  check("disabled agent refuses with agent-disabled", chatDisabled.status === 503 && chatDisabled.body.error && chatDisabled.body.error.message === "agent-disabled");
   const enable = await req("POST", "/api/admin/agents", { key: adminKey, body: { id: "code-guru", enabled: 1 } });
   check("re-enable POST is 200", enable.status === 200);
   const chatRe = await chatAs("code-guru", adminKey);
@@ -346,7 +348,7 @@ async function mainTest() {
   check("chat with no DB row falls back to the file persona", chatFallback.status === 200 && chatFallback.content.indexOf("You are Code Guru") !== -1);
   check("chat fallback carries no DB marker", chatFallback.content.indexOf("AP-DB-PERSONA-MARKER") === -1);
   const chatUnknown = await chatAs("no-such-agent", adminKey);
-  check("unknown agent is 400 unknown-agent", chatUnknown.status === 400 && chatUnknown.body.error === "unknown-agent");
+  check("unknown agent is 400 unknown-agent", chatUnknown.status === 400 && chatUnknown.body.error && chatUnknown.body.error.message === "unknown-agent");
 
   // ── D-03: seed is insert-only; boot repair fixes corruption only ──
   const seedPaths = {

@@ -350,17 +350,28 @@ curl -s http://127.0.0.1:5050/v1/chat/completions \
 
 - `agentId` ঐচ্ছিক — না দিলে কিওয়ার্ড রাউটিং হয় (যেমন "architecture"
   লিখলে `code-guru`)।
-- `model` ফিল্ড ক্লায়েন্ট দিলেও গেটওয়ে তা উপেক্ষা করে — রাউটিং হয়
-  কিওয়ার্ড/agentId দিয়ে। রেসপন্সের `model` ফিল্ডে alias থাকে
+- `model` ফিল্ড ক্লায়েন্ট দিলে গেটওয়ে alias ধরে resolve করে —
+  রাউটিং কিওয়ার্ড/agentId দিয়ে হয় যখন `model` দেওয়া হয় না।
+  অজানা alias বা আসল নাম দিলে ৪০৪ `model_not_found` — চুপচাপ
+  অন্য মডেল বসানো হয় না। রেসপন্সের `model` ফিল্ডে alias থাকে
   (যেমন `code-arch`), আসল নাম কখনো নয়।
-- রেসপন্সে থাকে: `id`, `object: "chat.completion"`, `model` (alias),
-  `choices[0].message.content`, `agentId`, `domain`, `verification`
-  (এক-এজেন্ট যাচাই), `callsUsed`।
-- **OpenAI থেকে পার্থক্য (সৎভাবে):** JSON রেসপন্সে `usage`/`created`
-  নেই; `temperature`/`top_p`/`max_tokens` উপেক্ষা করা হয়; ক্লায়েন্টের
-  `system` মেসেজ ব্যবহার হয় না (গেটওয়ে নিজের সিস্টেম প্রম্পট বানায়);
-  এরর শেপ `{error:"..."}` — OpenAI-র `{error:{message,type,code}}` নয়;
-  `/v1/completions`, `/v1/embeddings`, `/v1/audio/*` নেই।
+- রেসপন্সে থাকে: `id`, `object: "chat.completion"`, `created`
+  (unix সেকেন্ড), `model` (alias), `choices[0].message.content`,
+  `usage` (prompt/completion/total — প্রোভাইডার জানালে তার সংখ্যা,
+  না জানালে গেটওয়ের সৎ অনুমান), `agentId`, `domain`, `verification`
+  (এক-এজেন্ট যাচাই), `callsUsed`; টুল চললে `choices[0].message.tool_calls`
+  (OpenAI আকৃতি — আসলে চলা টুলের নাম/args/call id)।
+- **OpenAI থেকে পার্থক্য (সৎভাবে):** `temperature`/`top_p`/`max_tokens`
+  এখন SSOT বাউন্ডে যাচাই হয়ে প্রোভাইডারে যায় (সীমার বাইরে ৪০০,
+  চুপচাপ clamp নয়); ক্লায়েন্টের `system` মেসেজ এখনো ব্যবহার হয়
+  না (গেটওয়ে নিজের সিস্টেম প্রম্পট বানায় — persona + identity +
+  context pack; ক্লায়েন্টের system কখনো persona ওভাররাইড করে না);
+  এরর এখন OpenAI আকৃতি `{error:{message,type,param,code}}`;
+  `/v1/completions` (legacy) + `/v1/embeddings` আছে; `/v1/audio/*`
+  রুট আছে কিন্তু ৫০১ fail-closed — কোনো অডিও-সক্ষম প্রোভাইডার
+  বা অ্যাডাপ্টার এই ডিপ্লয়মেন্টে নেই; `POST /mcp` আছে
+  (গেটওয়ে-নেটিভ MCP-over-HTTP); `POST /api/chat/upload` আছে
+  (multipart ফাইল আপলোড, চ্যাটে attachment হিসেবে)।
 
 ### চ্যাট — streaming (SSE)
 
@@ -406,15 +417,15 @@ curl -s http://127.0.0.1:5050/v1/models -H "x-api-key: $ADMIN_KEY"
 | `stream` | chat | `true` হলে SSE স্ট্রিম, নইলে JSON |
 | `input` | mission | আবশ্যিক — মিশনের কাজ (বা `messages`-এর শেষ ইউজার মেসেজ) |
 | `budget` | mission | ঐচ্ছিক — কল বাজেট; ০ মানে সীমাহীন নয়, ডিফল্ট বাজেটই চলে |
-| `temperature` / `top_p` / `max_tokens` | chat | **উপেক্ষা করা হয়** (এখনো ওয়্যার হয়নি) |
-| `model` | chat | **উপেক্ষা করা হয়** — রাউটিং কিওয়ার্ড/agentId দিয়ে |
+| `temperature` / `top_p` / `max_tokens` | chat | SSOT বাউন্ডে যাচাই হয়ে প্রোভাইডারে যায় (`CHAT_*_MAX` — temperature ০–২, top_p ০–১, max_tokens ১–৮১৯২); সীমার বাইরে ৪০০, চুপচাপ clamp নয় |
+| `model` | chat | alias ধরে resolve — অজানা alias/আসল নাম ৪০৪ `model_not_found`; না দিলে রাউটিং কিওয়ার্ড/agentId দিয়ে |
 
 ---
 
 ## পুরো সিস্টেম যাচাই করা
 
 ```bash
-bash tools/run-all-tests.sh   # গোনা স্যুট: ৩,৪৮৩ assert, ০ fail, ৭০ ফাইল
+bash tools/run-all-tests.sh   # গোনা স্যুট: ৩,৫৯১ assert, ০ fail, ৬৬ ফাইল OK
 node tools/live-boot-check-ar.js  # আসল সার্ভার বুট করে প্রমাণ: LIVE_BOOT_AR_OK
 ```
 
