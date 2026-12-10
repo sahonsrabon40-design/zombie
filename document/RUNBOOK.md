@@ -121,20 +121,26 @@ wired, 18 were partial.
 
 ## 10. Current state (2026-12-11)
 
-- `api.js`: 4,655 lines. Total tests: **3,642 asserts, 0 fail, 67
+- `api.js`: 4,655 lines. Total tests: **3,699 asserts, 0 fail, 68
   files OK**.
 - Live boot: `LIVE_BOOT_STARTALL_OK`. Last push: Zombie-Coder
-  `8a8beff3` (sync 78) — Phase AS.
+  `0c390f5c` (sync 79) — Phase AT.
 - Start-all was fixed (2026-12-10): `node start.js --start-all -s`
   is now the way to start — the build copies `package.json` into
   `dist/` and the launcher calls `distApi.main()`; live boot
   `LIVE_BOOT_STARTALL_OK`.
-- Phase AT (service groups — in this tree, not yet pushed):
-  `lib/service-mapping.js` defines the audio/video/image services;
-  `service_groups` + `service_models` in the DB; audio/video
-  routes and the image media gate read the mapping only; admin
-  routes list/map/unmap; proof 42/42 + frontend-shape check
-  (fetch + FormData) all pass.
+- Phase AT (service groups): `lib/service-mapping.js` defines the
+  audio/video/image services; `service_groups` + `service_models`
+  in the DB; audio/video routes and the image media gate read the
+  mapping only; admin routes list/map/unmap; proof 42/42 +
+  frontend-shape check (fetch + FormData) all pass.
+- Phase AU (BD market/ads knowledge in two agents — in this tree,
+  not yet pushed): the ecom-ops persona carries the December 2026
+  Bangladesh ad-market picture (Ad Library, TikTok Creative
+  Center, Google Transparency Center) and the cx-care persona
+  carries warmth without flattery plus the evidence rule; proof
+  57/57 + live chat showing the new persona reaches the model
+  call.
 - Server: `https://gpu.zombiecoder.my.id` down (Cloudflare 1033,
   since 2026-12-07) — live-model verification is blocked; code
   verification runs on canned providers.

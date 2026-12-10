@@ -43,7 +43,7 @@
 | `public/` (2) | Static (admin panel — dead code, not wired) |
 | `scripts/` (28) | Install/verify/build scripts |
 | `skills/` (3) | Skill data + `skills.db` |
-| `tests/` (59) | Counted suite — 3,642 asserts, 0 fail, 67 files OK |
+| `tests/` (60) | Counted suite — 3,699 asserts, 0 fail, 68 files OK |
 | `tools/` (42) | Live-boot checks, test runner, checkers |
 | `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
 | `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |

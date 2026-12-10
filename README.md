@@ -546,7 +546,7 @@ same multipart a browser sends).
 ## Verifying the whole system
 
 ```bash
-bash tools/run-all-tests.sh   # counted suite: 3,642 asserts, 0 fail, 67 files OK
+bash tools/run-all-tests.sh   # counted suite: 3,699 asserts, 0 fail, 68 files OK
 node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
 ```
 
@@ -557,7 +557,10 @@ budget + persona present), `/v1/models` alias-only, admin routes
 401 without a key. The AT proof test is `tests/test-phase-at.js`
 (42/42: service lookup hit/miss, unmapped-service direct message,
 admin map/unmap, future-model rule, upload round-trip, route
-correctness).
+correctness). The AU proof test is `tests/test-phase-au.js`
+(57/57: BD market/ads knowledge in the ecom-ops and cx-care
+personas, fresh-seed + admin-update DB reach, live chat proving
+the new persona reaches the model call).
 
 ---
 
