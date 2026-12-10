@@ -111,7 +111,7 @@ async function main() {
   check(
     "buildEnvProviders lists builtins then env custom_N in order",
     JSON.stringify(envList.map((p) => p.id)) ===
-      JSON.stringify(["opencode", "groq", "gemini", "ollama", "ollama_cloud", "bridge", "custom_2"]),
+      JSON.stringify(["opencode", "groq", "gemini", "ollama", "ollama_cloud", "custom_2"]),
   );
   check(
     "buildEnvProviders parses env model lists",
@@ -120,7 +120,7 @@ async function main() {
   );
   check(
     "buildEnvProviders assigns sequential priorities",
-    envList.map((p) => p.priority).join(",") === "1,2,3,4,5,6,7",
+    envList.map((p) => p.priority).join(",") === "1,2,3,4,5,6",
   );
   check(
     "mergeProviders lets env win and appends DB-only ids",

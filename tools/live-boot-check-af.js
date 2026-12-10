@@ -29,7 +29,6 @@ process.env.GROQ_BASE = "http://127.0.0.1:9/v1";
 process.env.GEMINI_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
-process.env.BRIDGE_ENABLED = "0";
 // TRANSPORT_UDS_ENABLED is deliberately NOT set: the default must
 // be off, and no socket file may appear.
 delete process.env.TRANSPORT_UDS_ENABLED;

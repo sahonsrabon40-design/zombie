@@ -36,7 +36,6 @@ const SCAN_ROOTS = [
   "transport",
   "provider",
   "agent",
-  "bridge",
   "external-mcp",
   "tmp",
   ".zombie",

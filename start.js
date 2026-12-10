@@ -1135,18 +1135,7 @@ function cleanupOldProcesses() {
   console.log("[CLEANUP] Port " + targetPort + " is free. Starting fresh ...");
 }
 
-// ─── Local LLM bridge ─────────────────────────────────────────
-// The bridge is one hop in front of Ollama. Starting it here means the menu
-// option and `--start-all` bring up the same stack; a missing bridge used to
-// leave every agent fallback pointing at a dead port.
-let bridgeChild = null;
-let bridgeShuttingDown = false;
-
-function bridgePort() {
-  return parseInt(process.env.BRIDGE_PORT || DEFAULTS.BRIDGE_PORT, 10);
-}
-
-// Health and bridge probes must use the address the API actually binds.
+// Health probes must use the address the API actually binds.
 // `localhost` can resolve to ::1 while the server listens on 127.0.0.1 only,
 // which turns a healthy server into a false "unreachable" report.
 function loopbackHost() {
@@ -1225,98 +1214,6 @@ function waitFor(check, timeoutMs, intervalMs) {
     tick();
   });
 }
-
-function stopBridge() {
-  if (bridgeShuttingDown) return;
-  bridgeShuttingDown = true;
-  if (!bridgeChild) return;
-  try {
-    bridgeChild.kill("SIGTERM");
-  } catch (_) {}
-  bridgeChild = null;
-}
-
-async function startBridge() {
-  const port = bridgePort();
-  const existing = await httpGetJson(port, "/health", 1200);
-  if (existing.ok) {
-    const model = existing.json && existing.json.model ? existing.json.model : "";
-    const upstreamReady = !!(existing.json && existing.json.upstream && existing.json.upstream.ready);
-    console.log(
-      "[BRIDGE] already running on :" + port +
-      (upstreamReady ? " model=" + model : " (no local upstream yet)") + " — skip spawn",
-    );
-    return { started: false, port, model, healthy: true, upstreamReady };
-  }
-  if (await tcpOpen(port, loopbackHost(), 500)) {
-    console.warn(
-      "[BRIDGE] port " + port + " is occupied by a process that is not the bridge — skip spawn",
-    );
-    return { started: false, port, healthy: false, error: "port_occupied" };
-  }
-
-  const script = path.join(DIST_DIR, "bridge", "local-llm-bridge.js");
-  if (!fs.existsSync(script)) {
-    console.warn("[BRIDGE] script missing: " + script);
-    return { started: false, port, healthy: false, error: "script_missing" };
-  }
-
-  console.log("[BRIDGE] starting " + script + " on " + loopbackHost() + ":" + port + " ...");
-  bridgeChild = spawn(process.execPath, [script], {
-    cwd: DIST_DIR,
-    env: process.env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const prefix = (chunk) => {
-    const text = chunk.toString();
-    for (const line of text.split(/\r?\n/)) {
-      if (line.trim()) process.stdout.write("[BRIDGE] " + line + "\n");
-    }
-  };
-  if (bridgeChild.stdout) bridgeChild.stdout.on("data", prefix);
-  if (bridgeChild.stderr) bridgeChild.stderr.on("data", prefix);
-  bridgeChild.on("exit", (code, signal) => {
-    if (!bridgeShuttingDown) {
-      console.warn("[BRIDGE] exited code=" + code + " signal=" + (signal || "none"));
-    }
-    bridgeChild = null;
-  });
-
-  // Wait only for the bridge listener, never for an LLM upstream. A machine
-  // without Ollama/llama.cpp must still boot; the bridge discovers a server
-  // started later and reports upstream.ready=false until then.
-  const listening = await waitFor(async () => {
-    const r = await httpGetJson(port, "/health", 900);
-    return r.ok === true;
-  }, 6000, 250);
-
-  if (!listening) {
-    console.warn("[BRIDGE] did not answer on :" + port + " — check logs/bridge output");
-    return { started: true, port, healthy: false };
-  }
-  const health = await httpGetJson(port, "/health", 1500);
-  const model = health.json && health.json.model ? health.json.model : "";
-  const upstreamReady = !!(health.json && health.json.upstream && health.json.upstream.ready);
-  if (upstreamReady) {
-    console.log("[BRIDGE] listening on :" + port + " model=" + model);
-  } else {
-    console.log(
-      "[BRIDGE] listening on :" + port +
-      " — no local model server found; bridge stays idle and keeps probing",
-    );
-  }
-  return { started: true, port, model, healthy: true, upstreamReady };
-}
-
-process.on("exit", stopBridge);
-process.on("SIGINT", () => {
-  stopBridge();
-  process.exit(0);
-});
-process.on("SIGTERM", () => {
-  stopBridge();
-  process.exit(0);
-});
 
 async function startAll() {
   console.log("\n" + "=".repeat(60));
@@ -1425,7 +1322,6 @@ async function startAll() {
   // GRPC_PORT stays reserved in env for that reference transport.
   console.log(
     "[SYSTEM] ports api=" + (process.env.PORT || DEFAULTS.PORT) +
-    " bridge=" + (process.env.BRIDGE_PORT || DEFAULTS.BRIDGE_PORT) +
     " mcp=stdio",
   );
 
@@ -1448,18 +1344,6 @@ async function startAll() {
     buildDist();
   }
 
-  // 6b. Local LLM bridge — idempotent. A bridge already on the port is
-  // reused, never killed; a foreign listener is reported and left alone.
-  if (process.env.BRIDGE_AUTORUN === "0") {
-    console.log("[BRIDGE] disabled by BRIDGE_AUTORUN=0");
-  } else {
-    try {
-      await startBridge();
-    } catch (err) {
-      console.warn("[BRIDGE] startup warning:", err.message);
-    }
-  }
-  
   // 7. Boot the server
   console.log("[START ALL] Booting Mission Barisal v" + VERSION + " ...");
   

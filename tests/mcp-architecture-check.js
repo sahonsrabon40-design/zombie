@@ -343,7 +343,6 @@ check(".env.example and lib/env.js drop the retired local ports", () => {
     EXTERNAL_MCP_URLS: "",
     REMOTE_MCP_SERVERS: "",
     MCP_STDIO_TIMEOUT_MS: "20000",
-    BRIDGE_ENABLED: "0",
     OPENCODE_ENABLED: "false",
     GROQ_BASE: "http://127.0.0.1:9/v1",
     GEMINI_BASE: "http://127.0.0.1:9",

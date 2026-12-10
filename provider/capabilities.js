@@ -17,7 +17,7 @@ const DEFAULTS = Object.freeze({
   // byte and prefill budgets live in lib/tool-budget.js.
   maxTools: Infinity,
   // The model list follows a server that can start or stop while the
-  // gateway runs. Ollama and the bridge declare this; a cloud API does not.
+  // gateway runs. Ollama declares this; a cloud API does not.
   dynamicModels: false,
 });
 
@@ -42,8 +42,8 @@ function forConfig(cfg, providerId) {
       ? config.capabilities
       : {};
 
-  // A provider may state a capability at the top level (e.g. Ollama and the
-  // bridge both declare dynamicModels:true) without nesting it. Read both
+  // A provider may state a capability at the top level (e.g. Ollama
+  // declares dynamicModels:true) without nesting it. Read both
   // shapes; the nested object wins because it is the more specific one.
   const topLevel = {};
   for (const key of ["stream", "tools", "media", "maxTools", "dynamicModels"]) {

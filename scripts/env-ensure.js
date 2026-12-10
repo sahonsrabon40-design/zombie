@@ -118,7 +118,7 @@ if (FRESH) {
 }
 
 if (OLLAMA_MODEL) {
-  const canonical = resolvedValue("BRIDGE_UPSTREAM_MODEL") || OLLAMA_MODEL;
+  const canonical = OLLAMA_MODEL;
   const existing = splitList(resolved.get("MODEL_ALIASES") || "");
   const hasLlamaLocal = existing.some((entry) => entry.split(":")[0] === "llama-local");
   if (FRESH || !hasLlamaLocal) {

@@ -102,7 +102,6 @@ const VERSION = fs.existsSync(path.join(ROOT, "package.json"))
 
 const COPY_DIRS = [
   "agent",
-  "bridge",
   "lib",
   "modules",
   "provider",

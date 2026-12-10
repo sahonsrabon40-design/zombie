@@ -151,8 +151,8 @@ if [ "$REMOTE_ONLY" = 1 ]; then
   OWNER_RE='opencode|groq|gemini|custom_[0-9]'
 else
   # Any registered provider is enough: Ollama is the default local path, and
-  # llama.cpp / bridge / cloud rows are equally valid. No provider -> FAIL.
-  OWNER_RE='ollama|bridge|custom_[0-9]|llama|groq|gemini|opencode'
+  # llama.cpp / cloud rows are equally valid. No provider -> FAIL.
+  OWNER_RE='ollama|custom_[0-9]|llama|groq|gemini|opencode'
 fi
 PROVIDER_OWNERS="$(OWNER_RE="$OWNER_RE" node -e '
 try {
@@ -263,7 +263,7 @@ fi
 
 # One real completion. Try the default agent first; if its configured model is
 # served only by an overloaded provider, fall back to a model from another live
-# provider (local Ollama/bridge first). A provider that exists must be enough.
+# provider (local Ollama first). A provider that exists must be enough.
 REPLY_BODY="$OUT/agent-reply.json"
 REPLY_MODEL="team-heart"
 reply_once() {
@@ -284,7 +284,7 @@ if [ "$REPLY_CODE" != "200" ] || [ -z "$REPLY_TEXT" ]; then
 try {
   const j = require(process.argv[1]);
   const rows = (j.data || []).filter((m) => m && m.id);
-  const local = rows.find((m) => /ollama|bridge/i.test(m.owned_by || ""));
+  const local = rows.find((m) => /ollama/i.test(m.owned_by || ""));
   process.stdout.write(String((local || rows[0] || {}).id || ""));
 } catch (_) { process.stdout.write(""); }
 ' "$OUT/models.json" 2>/dev/null || true)"

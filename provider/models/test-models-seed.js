@@ -29,8 +29,8 @@ assert.equal(s.modelKind("plain-model"), "chat");
 assert.equal(s.modelKind({ name: "text-embedding-3", apiModel: "text-embedding-3" }), "other");
 assert.equal(s.modelKind({ name: "x", apiModel: "x", type: "other" }), "other");
 assert.equal(s.providerDisplayName("opencode", { name: "OpenCode" }), "OpenCode");
-assert.equal(s.providerDisplayName("bridge", { socketPath: "/tmp/llama.sock" }), "llama UDS");
-assert.equal(s.providerDisplayName("bridge", { socketPath: "/tmp/bridge.sock" }), "bridge UDS");
+assert.equal(s.providerDisplayName("custom_1", { socketPath: "/tmp/llama.sock" }), "llama UDS");
+assert.equal(s.providerDisplayName("ollama", { socketPath: "/tmp/model.sock" }), "model UDS");
 
 const r1 = s.seedModels({ db, providers: providers1 });
 assert.deepEqual(r1, { ok: true, synced: 3, staleDeleted: 0, pinnedKept: 0 });

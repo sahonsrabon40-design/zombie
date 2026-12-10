@@ -318,7 +318,6 @@ async function liveCheck() {
     GEMINI_BASE: "http://127.0.0.1:9",
     OLLAMA_BASE: "http://127.0.0.1:9",
     OLLAMA_CLOUD_BASE: "http://127.0.0.1:9",
-    BRIDGE_ENABLED: "0",
   });
 
   const children = [];

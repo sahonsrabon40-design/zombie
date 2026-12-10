@@ -48,8 +48,7 @@ preflight() {
     || fail preflight "node 24+ required"
   local f
   for f in api.js start.js scripts/build.js lib/env.js lib/size-budget.js \
-           provider/transport.js provider/openai.js provider/index.js \
-           local-llm-bridge.js; do
+           provider/transport.js provider/openai.js provider/index.js; do
     [ -f "$APP_DIR/$f" ] || fail preflight "missing $f"
     "$NODE_BIN" --check "$APP_DIR/$f" >/dev/null 2>&1 \
       || fail preflight "syntax $f"

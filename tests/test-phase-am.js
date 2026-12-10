@@ -71,7 +71,6 @@ process.env.GROQ_BASE = "http://127.0.0.1:9/v1";
 process.env.GEMINI_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
-process.env.BRIDGE_ENABLED = "0";
 process.env.CORS_ALLOWED_ORIGINS = "https://shop.example.com";
 process.env.APP_URL = APP_URL;
 process.env.EXTERNAL_MCP_CONFIG = SERVERS_FILE;

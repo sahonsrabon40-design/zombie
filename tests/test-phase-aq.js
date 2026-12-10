@@ -93,7 +93,6 @@ process.env.GROQ_BASE = "http://127.0.0.1:9/v1";
 process.env.GEMINI_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
-process.env.BRIDGE_ENABLED = "0";
 
 const { main, state, callModel } = require("../api");
 const providerIndex = require("../provider/index");
@@ -448,7 +447,6 @@ async function mainTest() {
     APP_ROOT: childRoot,
     PORT: String(START_PORT),
     BIND_HOST: "127.0.0.1",
-    BRIDGE_AUTORUN: "0",
     ZC_DIST_DIR: path.join(childRoot, "dist"),
   });
   const child = spawn(process.execPath, [path.join(childRoot, "start.js"), "--start-all", "-s"], {

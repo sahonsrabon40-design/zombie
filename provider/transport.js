@@ -27,7 +27,7 @@ const sizeBudget = require("../lib/size-budget");
 
 // cfg.timeout / cfg.streamTimeout always win; when a caller omits them the
 // single resolver supplies the same deadline for JSON and stream. No numeric
-// default lives here — a stale 60s/300s pair hid the bridge mismatch.
+// default lives here — a stale 60s/300s pair hid the mismatch.
 function fallbackTimeouts() {
   return resolveProviderTimeouts("", process.env);
 }

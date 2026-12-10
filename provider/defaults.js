@@ -5,20 +5,17 @@
 //
 // Before this module the same four URLs lived in api.js and again in
 // provider/index.js, and the copies disagreed: Api.js defaulted Ollama to
-// port 5051 while every documented install uses 11434, and provider/index.js
-// could not resolve the bridge at all. A provider id must have one endpoint
-// definition, whether the caller is api.js or a standalone adapter.
+// port 5051 while every documented install uses 11434. A provider id must
+// have one endpoint definition, whether the caller is api.js or a
+// standalone adapter.
 //
 // `resolveBaseUrl` also completes a host-only official URL with the version
 // path from the provider's own docs:
 //   groq    https://api.groq.com                    -> /openai/v1
 //   gemini  https://generativelanguage.googleapis.com -> /v1beta
 //   ollama  http://127.0.0.1:11434 (openai dialect)  -> /v1
-//   bridge  http://localhost:11435                   -> /v1
 // A URL that already carries a path is returned unchanged: a reverse proxy
 // or a self-hosted endpoint keeps the path the operator configured.
-
-const { DEFAULTS } = require("../lib/env");
 
 const BUILTINS = Object.freeze({
   opencode: {
@@ -48,28 +45,16 @@ const BUILTINS = Object.freeze({
     type: "openai",
     baseUrl: "https://ollama.com",
   },
-  bridge: {
-    name: "Local LLM Bridge",
-    type: "openai",
-    baseUrl: "",
-  },
 });
 
 function envOf(options) {
   return (options && options.env) || process.env;
 }
 
-function bridgeBase(env) {
-  return (
-    env.BRIDGE_BASE ||
-    "http://localhost:" + (env.BRIDGE_PORT || DEFAULTS.BRIDGE_PORT) + "/v1"
-  );
-}
-
 /**
  * Resolve one built-in provider base URL.
  *
- * @param {string} id        provider id (groq, gemini, ollama, bridge, …)
+ * @param {string} id        provider id (groq, gemini, ollama, …)
  * @param {string} raw       configured value; empty means "use the default"
  * @param {{env?: object, dialect?: string}} [options]
  * @returns {string} base URL without a trailing slash, or "" for an unknown id
@@ -81,7 +66,6 @@ function resolveBaseUrl(id, raw, options) {
   const configured = String(raw == null ? "" : raw).trim();
 
   if (!configured) {
-    if (key === "bridge") return bridgeBase(env);
     return BUILTINS[key] ? BUILTINS[key].baseUrl : "";
   }
 
@@ -100,8 +84,6 @@ function resolveBaseUrl(id, raw, options) {
         (key === "ollama" || key === "ollama_cloud") &&
         opts.dialect === "openai"
       ) {
-        url.pathname = "/v1";
-      } else if (key === "bridge") {
         url.pathname = "/v1";
       }
     }

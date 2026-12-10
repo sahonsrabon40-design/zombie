@@ -44,7 +44,6 @@ const PROVIDERS = [
   { id: "gemini", model: "gemini-3.5-flash", live: true },
   { id: "custom_3", model: "Qwen/Qwen3.8-Flash", live: true },
   { id: "custom_4", model: "hy4-flash:free", live: true },
-  { id: "bridge", model: "qwen2.5:1.5b", live: true },
   { id: "ollama", model: "lfm3:1.7b", live: false },
   { id: "custom_1", model: "google/gemma-4-31b-it", live: false },
   { id: "custom_2", model: "Qwen2.5-Coder-7B-Instruct-Q4_K_M", live: false },

@@ -105,7 +105,7 @@ async function chat(cfg, params) {
     ok: true,
     statusCode: res.statusCode,
     raw: parsed,
-    // P1-02: a transport may name the origin it proxied (bridge → ollama).
+    // P1-02: a transport may name the origin it proxied (an upstream provider).
     upstream: res.headers["x-zc-upstream-provider"] || null,
     normalized: normalize(parsed, { dialect: DIALECT, provider: cfg.id }),
   };

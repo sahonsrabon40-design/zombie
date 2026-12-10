@@ -51,7 +51,6 @@ process.env.GROQ_BASE = "http://127.0.0.1:9/v1";
 process.env.GEMINI_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
-process.env.BRIDGE_ENABLED = "0";
 // The "*" entry is deliberate: it must be refused and grant nothing.
 process.env.CORS_ALLOWED_ORIGINS = "*," + ALLOWED_ORIGIN + ",http://localhost:3000";
 

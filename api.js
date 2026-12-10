@@ -48,8 +48,6 @@
 //     gateway). Id is custom_<N>. The URL must include /v1. There is
 //     NO builtin "llamacpp" or "openai" id — a llama.cpp endpoint is
 //     a custom_N provider (the OpenAI adapter speaks its protocol).
-//     The bridge id is the Local LLM Bridge (BRIDGE_BASE, default
-//     http://localhost:11435/v1).
 //   ZC_MODEL — deployment model override: when the routed agent's own
 //     model (persona modelReal) is not served here, this model is used
 //     instead, but only if it IS served. Still fails closed when
@@ -1325,7 +1323,7 @@ async function webChatReply({ messages, tools }, usageCtx, contextCtx) {
 }
 
 // The web interpreter's streamChat delegate (Phase P): an async iterable
-// of token strings, fed by callModelStream. A queue + poll bridges the
+// of token strings, fed by callModelStream. A queue + poll connects the
 // callback (onToken) and the async iterator; the interpreter frames the
 // tokens (frameStream) and the route writes them as SSE. Phase AQ (D-17):
 // same shared path as webChatReply — persona + pack, bounded history,

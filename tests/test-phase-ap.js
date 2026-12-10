@@ -89,7 +89,6 @@ process.env.GROQ_BASE = "http://127.0.0.1:9/v1";
 process.env.GEMINI_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
-process.env.BRIDGE_ENABLED = "0";
 
 const { main, state } = require("../api");
 const { syncAgentPersonas } = require("../modules/agents");
@@ -448,8 +447,6 @@ async function mainTest() {
     GRPC: "0",
     GRPC_PORT: String(START_PORT + 1),
     HTTPS_PORT: String(START_PORT + 2),
-    BRIDGE_AUTORUN: "0",
-    BRIDGE_PORT: String(START_PORT + 3),
     UDS: path.join(AP_TMP2, "mcp.sock"),
     UDS_PATH: path.join(AP_TMP2, "mcp.sock"),
     UDS_OPENAI: "0",

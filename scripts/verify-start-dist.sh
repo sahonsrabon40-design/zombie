@@ -58,8 +58,6 @@ env \
   HTTPS_PORT="$((PORT + 2))" \
   HTTPS_CERT_PATH="$TMP/cert.pem" \
   HTTPS_KEY_PATH="$TMP/key.pem" \
-  BRIDGE_AUTORUN=0 \
-  BRIDGE_PORT="$((PORT + 3))" \
   UDS="$TMP/mcp.sock" \
   UDS_PATH="$TMP/mcp.sock" \
   UDS_OPENAI=0 \
