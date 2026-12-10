@@ -1,0 +1,3300 @@
+<!DOCTYPE html>
+<!--
+  Convenience admin UI. Every request goes to this gateway's same-origin
+  /api/* routes; there is no proxy, no provider call and no scraping here.
+  Deleting this file is safe: /admin/zombie falls back to lib/admin-panel.js.
+-->
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mission Barisal v3 — Admin Panel</title>
+  <style>
+    /* ══════════════════════════════════════════
+       GLOBAL
+       ══════════════════════════════════════════ */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0d1117;
+      --bg2: #161b22;
+      --bg3: #1c2128;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text2: #8b949e;
+      --blue: #58a6ff;
+      --green: #3fb950;
+      --red: #f85149;
+      --orange: #d29922;
+      --purple: #bc8cff;
+      --sidebar-w: 240px;
+      --header-h: 56px;
+      --radius: 8px;
+    }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg); color: var(--text); overflow: hidden;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ══════════════════════════════════════════
+       SCROLLBAR
+       ══════════════════════════════════════════ */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ══════════════════════════════════════════
+       SIDEBAR
+       ══════════════════════════════════════════ */
+    .sidebar {
+      position: fixed; top: 0; left: 0; width: var(--sidebar-w); height: 100%;
+      background: var(--bg2); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 100;
+      transition: transform 0.3s ease;
+    }
+    .sidebar-brand {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-brand h1 {
+      font-size: 16px; font-weight: 700;
+      background: linear-gradient(135deg, var(--blue), var(--green));
+      background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .sidebar-brand small {
+      font-size: 11px; color: var(--text2); display: block; margin-top: 2px;
+    }
+    .sidebar-nav {
+      flex: 1; overflow-y: auto; padding: 8px 0;
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 18px; cursor: pointer; color: var(--text2);
+      font-size: 13px; transition: all 0.15s; border-left: 3px solid transparent;
+    }
+    .nav-item:hover { background: var(--bg3); color: var(--text); }
+    .nav-item.active {
+      background: var(--bg3); color: var(--text); border-left-color: var(--blue);
+    }
+    .nav-item .icon { font-size: 16px; width: 20px; text-align: center; }
+    .nav-item .badge {
+      margin-left: auto; background: var(--bg3); padding: 1px 8px;
+      border-radius: 10px; font-size: 11px; color: var(--text2);
+    }
+    .nav-item.active .badge { background: var(--blue); color: #fff; }
+
+    .sidebar-footer {
+      padding: 10px 18px; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text2);
+    }
+    .sidebar-footer .live-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 0%;
+      background: var(--green); margin-right: 6px; animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+
+    /* ══════════════════════════════════════════
+       MAIN
+       ══════════════════════════════════════════ */
+    .main {
+      margin-left: var(--sidebar-w); height: 100vh; display: flex; flex-direction: column;
+    }
+    .header {
+      height: var(--header-h); display: flex; align-items: center;
+      padding: 0 24px; border-bottom: 1px solid var(--border);
+      background: var(--bg2); gap: 12px; flex-shrink: 0;
+    }
+    .header h2 { font-size: 16px; font-weight: 600; flex: 1; }
+    .header .header-actions { display: flex; gap: 8px; align-items: center; }
+    .header .header-actions select,
+    .header .header-actions input[type="date"] {
+      background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+      padding: 4px 10px; border-radius: 0px; font-size: 12px;
+    }
+    .admin-auth {
+      display: flex; gap: 6px; align-items: center;
+    }
+    .admin-auth input {
+      width: 190px; background: var(--bg3); border: 1px solid var(--border);
+      color: var(--text); padding: 5px 8px; border-radius: 0px; font-size: 12px;
+    }
+    .admin-auth input:focus { border-color: var(--blue); outline: none; }
+    .admin-auth button {
+      background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+      padding: 5px 9px; border-radius: 0px; cursor: pointer; font-size: 12px;
+    }
+    .admin-auth button:hover { background: var(--border); }
+    .admin-auth-status { font-size: 11px; color: var(--text2); }
+    .header .refresh-btn {
+      background: var(--bg3); border: 1px solid var(--border); color: var(--text2);
+      padding: 4px 12px; border-radius: 0px; cursor: pointer; font-size: 12px;
+      transition: all 0.15s;
+    }
+    .header .refresh-btn:hover { background: var(--border); color: var(--text); }
+    .header .refresh-btn.spinning { animation: spin 1s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .content {
+      flex: 1; overflow-y: auto; padding: 20px 24px;
+    }
+
+    /* ══════════════════════════════════════════
+       PAGE
+       ══════════════════════════════════════════ */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ══════════════════════════════════════════
+       CARDS
+       ══════════════════════════════════════════ */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; text-align: center;
+    }
+    .stat-card .stat-value {
+      font-size: 28px; font-weight: 700;
+    }
+    .stat-card .stat-label {
+      font-size: 12px; color: var(--text2); margin-top: 4px;
+    }
+    .stat-card .stat-sub {
+      font-size: 11px; color: var(--text2); margin-top: 2px;
+    }
+
+    .card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+    }
+    .card-header h3 { font-size: 13px; font-weight: 600; }
+    .card-body { padding: 16px; }
+
+    /* ══════════════════════════════════════════
+       TABLES
+       ══════════════════════════════════════════ */
+    table {
+      width: 100%; border-collapse: collapse; font-size: 13px;
+    }
+    th, td {
+      padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    th { font-size: 11px; color: var(--text2); text-transform: uppercase; font-weight: 600; }
+    td { color: var(--text); }
+    tr:hover td { background: var(--bg3); }
+
+    /* ══════════════════════════════════════════
+       BADGE / TAG
+       ══════════════════════════════════════════ */
+    .tag {
+      display: inline-block; padding: 1px 8px; border-radius: 10px;
+      font-size: 11px; font-weight: 500;
+    }
+    .tag-green { background: #0a4a1a; color: var(--green); }
+    .tag-blue { background: #0a284a; color: var(--blue); }
+    .tag-red { background: #4a0a1a; color: var(--red); }
+    .tag-orange { background: #4a3a0a; color: var(--orange); }
+    .tag-purple { background: #2a0a4a; color: var(--purple); }
+
+    /* ══════════════════════════════════════════
+       AGENT CARDS
+       ══════════════════════════════════════════ */
+    .agent-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .agent-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      border-left: 3px solid var(--blue);
+      transition: all 0.2s;
+    }
+    .agent-card:hover { border-color: var(--text2); }
+    .agent-card .agent-name {
+      font-size: 14px; font-weight: 600; margin-bottom: 4px;
+    }
+    .agent-card .agent-role {
+      font-size: 11px; color: var(--text2); margin-bottom: 8px;
+    }
+    .agent-card .agent-desc {
+      font-size: 12px; color: var(--text); line-height: 1.5;
+    }
+    .agent-card .agent-id {
+      font-size: 10px; color: var(--text2); margin-top: 8px;
+      font-family: 'Consolas', monospace;
+    }
+
+    /* ══════════════════════════════════════════
+       AGENT LIST (New Layout)
+       ══════════════════════════════════════════ */
+    .agent-list-item {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      border-left: 3px solid var(--blue);
+      margin-bottom: 12px;
+      transition: all 0.2s;
+    }
+    .agent-list-item:hover { border-color: var(--text2); }
+    .agent-list-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 12px;
+    }
+    .agent-list-name {
+      font-size: 16px; font-weight: 600; margin-bottom: 8px;
+    }
+    .agent-list-meta {
+      display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .agent-role-badge {
+      font-size: 11px; font-weight: 500;
+    }
+    .agent-id {
+      font-size: 10px; color: var(--text2); font-family: 'Consolas', monospace;
+    }
+    .agent-priority {
+      font-size: 10px; color: var(--text2);
+    }
+    .agent-expertise {
+      font-size: 12px; color: var(--text2); line-height: 1.4;
+    }
+    .agent-list-status {
+      flex-shrink: 0;
+    }
+    .agent-list-model-section {
+      padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .agent-current-model {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .agent-model-selector {
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    }
+    .agent-model-dropdown {
+      flex: 1; min-width: 200px;
+    }
+    .agent-save-btn {
+      padding: 6px 12px; font-size: 12px;
+    }
+
+    /* ══════════════════════════════════════════
+       CHAT INTERFACE
+       ══════════════════════════════════════════ */
+    .chat-container {
+      display: flex; flex-direction: column; height: calc(100vh - var(--header-h) - 40px);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--bg2);
+    }
+    .chat-header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+    }
+    .chat-header select {
+      background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+      padding: 4px 10px; border-radius: 0px; font-size: 13px; flex: 1; max-width: 200px;
+    }
+    .chat-header .chat-status {
+      font-size: 11px; color: var(--text2);
+    }
+    .chat-messages {
+      flex: 1; overflow-y: auto; padding: 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .chat-msg {
+      max-width: 80%; padding: 10px 14px; border-radius: 12px;
+      font-size: 13px; line-height: 1.5; word-wrap: break-word;
+    }
+    .chat-msg.user {
+      align-self: flex-end; background: var(--blue); color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .chat-msg.agent {
+      align-self: flex-start; background: var(--bg3); color: var(--text);
+      border-bottom-left-radius: 4px;
+    }
+    .chat-msg .msg-sender {
+      font-size: 10px; font-weight: 600; margin-bottom: 4px;
+      color: var(--text2);
+    }
+    .chat-msg.user .msg-sender { color: rgba(255,255,255,0.7); }
+    .chat-msg .msg-time {
+      font-size: 10px; color: var(--text2); margin-top: 4px; text-align: right;
+    }
+    .chat-msg.typing {
+      align-self: flex-start; background: var(--bg3); color: var(--text2);
+      font-style: italic;
+    }
+    .chat-input-area {
+      display: flex; gap: 8px; padding: 12px 16px;
+      border-top: 1px solid var(--border);
+    }
+    .chat-input-area input {
+      flex: 1; background: var(--bg3); border: 1px solid var(--border);
+      color: var(--text); padding: 8px 12px; border-radius: 6px;
+      font-size: 13px; outline: none;
+    }
+    .chat-input-area input:focus { border-color: var(--blue); }
+    .chat-input-area button {
+      background: var(--blue); border: none; color: #fff;
+      padding: 8px 18px; border-radius: 6px; cursor: pointer;
+      font-weight: 600; font-size: 13px; transition: opacity 0.15s;
+    }
+    .chat-input-area button:hover { opacity: 0.85; }
+    .chat-input-area button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ══════════════════════════════════════════
+       LOG VIEWER
+       ══════════════════════════════════════════ */
+    .log-viewer {
+      background: #000; border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 12px; height: 400px; overflow-y: auto;
+    }
+    .log-line {
+      padding: 2px 0; color: var(--text2);
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .log-line .log-time { color: #484f58; }
+    .log-line .log-info { color: var(--blue); }
+    .log-line .log-warn { color: var(--orange); }
+    .log-line .log-error { color: var(--red); }
+    .log-line .log-ok { color: var(--green); }
+
+    /* ══════════════════════════════════════════
+       MODAL / OVERLAY
+       ══════════════════════════════════════════ */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6); display: none; align-items: center;
+      justify-content: center; z-index: 200;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px; max-width: 500px; width: 90%;
+      max-height: 80vh; overflow-y: auto;
+    }
+    .modal h3 { margin-bottom: 12px; }
+    .modal p { color: var(--text2); font-size: 13px; line-height: 1.6; }
+    .modal .modal-close {
+      margin-top: 16px; background: var(--bg3); border: 1px solid var(--border);
+      color: var(--text); padding: 6px 16px; border-radius: 0px; cursor: pointer;
+    }
+
+    /* ══════════════════════════════════════════
+       RESPONSIVE
+       ══════════════════════════════════════════ */
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .stats-grid { grid-template-columns: repeat(2,1fr); }
+      .agent-grid { grid-template-columns: 1fr; }
+      .chat-msg { max-width: 95%; }
+      .header h2 { font-size: 13px; }
+    }
+
+    /* Hamburger for mobile */
+    .hamburger {
+      display: none; background: none; border: none; color: var(--text);
+      font-size: 24px; cursor: pointer; padding: 0 8px;
+    }
+    @media (max-width: 768px) { .hamburger { display: block; } }
+    .sidebar-overlay {
+      display: none; position: fixed; top:0; left:0; right:0; bottom:0;
+      background: rgba(0,0,0,0.5); z-index: 99;
+    }
+    @media (max-width: 768px) { .sidebar-overlay.show { display: block; } }
+
+    /* Loading spinner */
+    .loading {
+      text-align: center; padding: 40px; color: var(--text2);
+    }
+    .loading::after {
+      content: ''; display: inline-block; width: 24px; height: 24px;
+      border: 2px solid var(--border); border-top-color: var(--blue);
+      border-radius: 0%; animation: spin 0.8s linear infinite; margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    /* =========================================================
+       PROFESSIONAL UI LAYER — presentation only
+       Existing markup, controls, IDs and JavaScript are untouched.
+       ========================================================= */
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --bg2: #111a2b;
+      --bg3: #182438;
+      --border: #26364d;
+      --text: #e8eef8;
+      --text2: #91a2ba;
+      --blue: #65a9ff;
+      --green: #42d392;
+      --red: #ff6b78;
+      --orange: #f4b860;
+      --purple: #b69cff;
+      --sidebar-w: 258px;
+      --header-h: 68px;
+      --radius: 13px;
+    }
+
+    html { background: var(--bg); scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(ellipse at 78% -12%, rgba(53, 105, 180, .16), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.55;
+      letter-spacing: .01em;
+    }
+
+    ::selection { background: rgba(101,169,255,.28); color: #fff; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(7,13,24,.55); }
+    ::-webkit-scrollbar-thumb { background: #344660; border: 2px solid var(--bg); border-radius: 0px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4c6687; }
+
+    .sidebar {
+      background: linear-gradient(180deg, #111c2e 0%, #0e1727 100%);
+      border-right: 1px solid rgba(130,160,200,.14);
+      box-shadow: 12px 0 40px rgba(0,0,0,.12);
+    }
+    .sidebar-brand {
+      min-height: 78px;
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid rgba(130,160,200,.13);
+    }
+    .sidebar-brand h1 {
+      font-size: 17px;
+      letter-spacing: -.035em;
+      line-height: 1.35;
+      background: linear-gradient(110deg, #8fc4ff 0%, #6ee7c0 100%);
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+    .sidebar-brand small {
+      margin-top: 5px;
+      color: #8093ad;
+      letter-spacing: .055em;
+      text-transform: uppercase;
+      font-size: 9px;
+    }
+    .sidebar-nav { padding: 14px 11px; }
+    .nav-item {
+      min-height: 42px;
+      margin: 3px 0;
+      padding: 9px 12px;
+      gap: 11px;
+      border: 1px solid transparent;
+      border-left: 1px solid transparent;
+      border-radius: 0px;
+      color: #9aabc2;
+      font-size: 12.5px;
+      font-weight: 550;
+      transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .nav-item:hover {
+      background: rgba(120,160,215,.09);
+      color: #eaf2ff;
+      transform: translateX(2px);
+    }
+    .nav-item.active {
+      color: #f1f7ff;
+      background: linear-gradient(100deg, rgba(68,139,229,.22), rgba(68,139,229,.07));
+      border: 1px solid rgba(101,169,255,.22);
+      border-left: 1px solid rgba(101,169,255,.22);
+      box-shadow: inset 3px 0 0 #65a9ff;
+    }
+    .nav-item .icon { width: 21px; font-size: 15px; opacity: .92; }
+    .nav-item .badge {
+      min-width: 25px;
+      text-align: center;
+      padding: 2px 7px;
+      border: 1px solid rgba(140,165,200,.14);
+      background: rgba(140,165,200,.09);
+      color: #a9bad1;
+      border-radius: 0px;
+      font-size: 10px;
+    }
+    .nav-item.active .badge {
+      background: rgba(101,169,255,.2);
+      color: #b8d9ff;
+      border-color: rgba(101,169,255,.24);
+    }
+    .sidebar-footer {
+      padding: 14px 19px;
+      background: rgba(5,10,18,.2);
+      border-top: 1px solid rgba(130,160,200,.13);
+      color: #91a2ba;
+      font-size: 11px;
+    }
+    .sidebar-footer .live-dot { box-shadow: 0 0 0 4px rgba(66,211,146,.1); }
+
+    .main { min-width: 0; }
+    .header {
+      position: relative;
+      z-index: 20;
+      min-height: var(--header-h);
+      height: auto;
+      padding: 10px 28px;
+      background: rgba(15,24,39,.88);
+      border-bottom: 1px solid rgba(130,160,200,.15);
+      box-shadow: 0 8px 28px rgba(0,0,0,.12);
+      backdrop-filter: blur(18px);
+    }
+    .header h2 {
+      font-size: 17px;
+      font-weight: 680;
+      letter-spacing: -.025em;
+    }
+    .header .header-actions { gap: 9px; }
+    .header .header-actions select,
+    .header .header-actions input[type="date"] {
+      min-height: 36px;
+      padding: 7px 11px;
+      background: #152238;
+      border: 1px solid #30435e;
+      border-radius: 0px;
+      color: var(--text);
+      font-size: 11px;
+    }
+    .admin-auth { gap: 7px; }
+    .admin-auth input {
+      min-height: 36px;
+      width: 180px;
+      padding: 7px 11px;
+      background: #101c2e;
+      border: 1px solid #30435e;
+      border-radius: 0px;
+      font-size: 11px;
+    }
+    .admin-auth button,
+    .header .refresh-btn,
+    .refresh-btn {
+      min-height: 34px;
+      padding: 7px 12px;
+      border: 1px solid #344b69;
+      border-radius: 0px;
+      background: #1a2a41;
+      color: #d9e8fb;
+      font-size: 11px;
+      font-weight: 600;
+      transition: .18s ease;
+    }
+    .admin-auth button:hover,
+    .header .refresh-btn:hover,
+    .refresh-btn:hover {
+      background: #263d5c;
+      border-color: #5278a8;
+      color: #fff;
+      transform: translateY(-1px);
+    }
+    .admin-auth-status { min-width: 78px; font-size: 10px; }
+    .header .refresh-btn { white-space: nowrap; }
+    .content {
+      padding: 26px 28px 36px;
+      scrollbar-gutter: stable;
+    }
+
+    .stats-grid {
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      position: relative;
+      overflow: hidden;
+      min-height: 112px;
+      padding: 19px 20px;
+      text-align: left;
+      border-radius: 0px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.12);
+      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    .stat-card::after {
+      content: "";
+      position: absolute;
+      width: 100px;
+      height: 100px;
+      right: -44px;
+      top: -48px;
+      border-radius: 0%;
+      pointer-events: none;
+    }
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(101,169,255,.36);
+      box-shadow: 0 12px 28px rgba(0,0,0,.2);
+    }
+    .stat-card .stat-value {
+      position: relative;
+      z-index: 1;
+      font-size: clamp(25px, 2.2vw, 31px);
+      line-height: 1.2;
+      letter-spacing: -.045em;
+      color: #f2f7ff;
+    }
+    .stat-card .stat-label {
+      margin-top: 8px;
+      color: #b7c6da;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: .025em;
+    }
+    .stat-card .stat-sub { margin-top: 3px; color: #7f93ad; font-size: 10px; }
+
+    .card {
+      margin-bottom: 19px;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(18,29,47,.98), rgba(15,25,41,.98));
+      border: 1px solid rgba(125,157,199,.17);
+      border-radius: 0px;
+      box-shadow: 0 9px 26px rgba(0,0,0,.13);
+    }
+    .card-header {
+      min-height: 52px;
+      padding: 13px 19px;
+      gap: 12px;
+      background: rgba(120,155,205,.035);
+      border-bottom: 1px solid rgba(125,157,199,.14);
+    }
+    .card-header h3 { color: #e4edf9; font-size: 12px; font-weight: 700; letter-spacing: .015em; }
+    .card-body { padding: 19px; }
+
+    table { font-size: 12px; }
+    th, td { padding: 11px 13px; border-bottom: 1px solid rgba(125,157,199,.12); }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #152238;
+      color: #91a8c5;
+      font-size: 9px;
+      letter-spacing: .09em;
+    }
+    td { color: #d5e0ef; }
+    tbody tr { transition: background .15s ease; }
+    tr:hover td { background: rgba(101,169,255,.055); }
+
+    .tag { padding: 3px 9px; border-radius: 0px; font-size: 10px; font-weight: 650; }
+    .tag-green { background: rgba(66,211,146,.12); color: #63e3ad; }
+    .tag-blue { background: rgba(101,169,255,.13); color: #8fc4ff; }
+    .tag-red { background: rgba(255,107,120,.13); color: #ff8791; }
+    .tag-orange { background: rgba(244,184,96,.13); color: #ffc978; }
+    .tag-purple { background: rgba(182,156,255,.13); color: #c7b4ff; }
+
+    /* Lightweight result toast for Sync / provider save actions. */
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 400;
+      max-width: 380px; padding: 10px 14px; border-radius: 0px;
+      font-size: 12px; line-height: 1.5; color: var(--text);
+      background: var(--bg2); border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    .toast.ok { border-color: var(--green); }
+    .toast.err { border-color: var(--red); }
+
+    
+    .agent-card { padding: 19px; }
+    .agent-card:hover, .agent-list-item:hover {
+      border-color: rgba(101,169,255,.4);
+      transform: translateY(-1px);
+    }
+    .agent-card .agent-name, .agent-list-name { color: #edf4ff; }
+    .agent-card .agent-role, .agent-expertise { color: #9aadc6; }
+    .agent-card .agent-desc { color: #d0dced; }
+    .agent-list-item { padding: 18px; margin-bottom: 14px; }
+    .agent-list-model-section { border-top-color: rgba(125,157,199,.16); }
+    .agent-model-selector { gap: 10px; }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select, textarea {
+      accent-color: var(--blue);
+    }
+    input:not([type="checkbox"]):not([type="radio"]),
+    select, textarea {
+      color: var(--text);
+      background-color: #101d30;
+      border: 1px solid #30435e;
+      border-radius: 0px;
+      transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    input:not([type="checkbox"]):not([type="radio"]):focus,
+    select:focus, textarea:focus {
+      outline: none;
+      border-color: #65a9ff !important;
+      box-shadow: 0 0 0 3px rgba(101,169,255,.13);
+      background-color: #13233a;
+    }
+    input::placeholder, textarea::placeholder { color: #71849e; opacity: 1; }
+    button { font-family: inherit; }
+    button:focus-visible, a:focus-visible, .nav-item:focus-visible {
+      outline: 2px solid #8fc4ff;
+      outline-offset: 3px;
+    }
+    button:disabled { filter: saturate(.6); }
+
+    .chat-container {
+      height: calc(100vh - var(--header-h) - 92px);
+      min-height: 420px;
+      background: #101b2c;
+      border: 1px solid rgba(125,157,199,.2);
+      border-radius: 15px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.16);
+      overflow: hidden;
+    }
+    .chat-header {
+      min-height: 58px;
+      padding: 12px 18px;
+      background: #152238;
+      border-bottom-color: rgba(125,157,199,.16);
+    }
+    .chat-header select { min-height: 35px; padding: 6px 10px; border-radius: 0px; }
+    .chat-messages { padding: 22px; gap: 14px; }
+    .chat-msg {
+      max-width: min(78%, 760px);
+      padding: 12px 15px;
+      border: 1px solid rgba(125,157,199,.12);
+      border-radius: 0px;
+      line-height: 1.65;
+      box-shadow: 0 4px 12px rgba(0,0,0,.1);
+    }
+    .chat-msg.user {
+      background: linear-gradient(135deg, #2875c9, #2463ad);
+      border-color: rgba(155,205,255,.22);
+      border-bottom-right-radius: 5px;
+    }
+    .chat-msg.agent {
+      background: #1b2b42;
+      border-bottom-left-radius: 5px;
+    }
+    .chat-msg .msg-sender { color: #9db3cf; letter-spacing: .025em; }
+    .chat-msg.user .msg-sender { color: rgba(255,255,255,.78); }
+    .chat-input-area {
+      padding: 15px 18px;
+      background: #152238;
+      border-top-color: rgba(125,157,199,.16);
+    }
+    .chat-input-area input { min-height: 42px; padding: 10px 14px; }
+    .chat-input-area button {
+      min-width: 88px;
+      border-radius: 0px;
+      background: linear-gradient(135deg, #398ce5, #2672c7);
+      box-shadow: 0 5px 14px rgba(38,114,199,.22);
+    }
+
+    .log-viewer {
+      height: 440px;
+      padding: 17px;
+      background: #080e18;
+      border: 1px solid #26364d;
+      border-radius: 10px;
+      line-height: 1.7;
+    }
+    .log-line { color: #a5b4c9; }
+    .log-line .log-time { color: #62748e; }
+
+    .modal-overlay { background: rgba(3,8,16,.76); backdrop-filter: blur(5px); }
+    .modal {
+      padding: 27px;
+      background: #142238;
+      border: 1px solid #344b69;
+      border-radius: 15px;
+      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+    }
+    .modal h3 { color: #edf4ff; }
+    .modal p { color: #a7b8ce; }
+    .modal .modal-close { border-radius: 0px; }
+
+    .loading { color: #91a2ba; }
+    .loading::after { border-color: #30435e; border-top-color: var(--blue); }
+
+    @media (min-width: 1500px) {
+      .content { padding-left: 34px; padding-right: 34px; }
+      .stats-grid { gap: 16px; }
+      .card-body { padding: 22px; }
+    }
+    @media (max-width: 1100px) {
+      .header { padding-left: 18px; padding-right: 18px; }
+      .content { padding: 20px 18px 30px; }
+      .header .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+      .admin-auth input { width: 145px; }
+    }
+    @media (max-width: 768px) {
+      :root { --header-h: 60px; }
+      .sidebar { width: min(290px, 86vw); }
+      .header { min-height: 60px; padding: 9px 12px; gap: 8px; }
+      .header h2 { font-size: 14px; }
+      .header .header-actions { gap: 6px; }
+      .admin-auth input { width: 118px; min-width: 0; }
+      .admin-auth-status { display: none; }
+      .header .header-actions input[type="date"] { max-width: 135px; }
+      .content { padding: 16px 12px 26px; }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+      .stat-card { min-height: 100px; padding: 14px; }
+      .stat-card .stat-value { font-size: 24px; }
+      .card-header { padding: 12px 14px; }
+      .card-body { padding: 14px; }
+      .chat-container { height: calc(100dvh - 145px); min-height: 390px; }
+      .chat-header { flex-wrap: wrap; }
+      .chat-header select { max-width: none; min-width: 0; }
+      .chat-msg { max-width: 94%; }
+      .chat-input-area { padding: 11px; }
+      table { min-width: 620px; }
+      .card-body:has(> table) { overflow-x: auto; }
+    }
+    @media (max-width: 420px) {
+      .header .header-actions input[type="date"] { display: none; }
+      .admin-auth input { width: 105px; }
+      .admin-auth button, .header .refresh-btn { padding: 6px 8px; }
+      .stats-grid { gap: 8px; }
+      .stat-card .stat-label { font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- ═══ SIDEBAR ═══ -->
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>Mission Barisal</h1>
+      <small>v3.2.1 — Admin Panel</small>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-item active" data-page="dashboard" onclick="switchPage('dashboard')">
+        Dashboard <span class="badge" id="dashBadge">—</span>
+      </div>
+      <div class="nav-item" data-page="agents" onclick="switchPage('agents')">
+        Agents <span class="badge" id="agentBadge">6</span>
+      </div>
+      <div class="nav-item" data-page="agent-manager" onclick="switchPage('agent-manager')">
+        Agent Manager <span class="badge" id="agentMgrBadge">—</span>
+      </div>
+      <div class="nav-item" data-page="models" onclick="switchPage('models')">
+        Models <span class="badge" id="modelBadge">—</span>
+      </div>
+      <div class="nav-item" data-page="sessions" onclick="switchPage('sessions')">
+        Sessions <span class="badge" id="sessionBadge">0</span>
+      </div>
+      <div class="nav-item" data-page="logs" onclick="switchPage('logs')">
+        Runtime Logs
+      </div>
+      <div class="nav-item" data-page="providers" onclick="switchPage('providers')">
+        Providers
+      </div>
+      <div class="nav-item" data-page="chat" onclick="switchPage('chat')">
+        Agent Chat
+      </div>
+      <div class="nav-item" data-page="usage" onclick="switchPage('usage')">
+        Usage Stats
+      </div>
+      <div class="nav-item" data-page="mcp" onclick="switchPage('mcp')">
+        MCP & Tools
+      </div>
+      <div class="nav-item" data-page="transport" onclick="switchPage('transport')">
+        Transport
+      </div>
+      <div class="nav-item" data-page="ssot" onclick="switchPage('ssot')">
+        SSOT Status
+      </div>
+      <div class="nav-item" data-page="config" onclick="switchPage('config')">
+        Config
+      </div>
+      <div class="nav-item" data-page="about" onclick="switchPage('about')">
+        About
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="live-dot"></span> Server <span id="serverUptime">starting...</span>
+    </div>
+  </aside>
+
+  <!-- ═══ MAIN ═══ -->
+  <div class="main">
+    <!-- Header -->
+    <header class="header">
+      <button class="hamburger" onclick="toggleSidebar()" aria-label="Toggle menu"></button>
+      <h2 id="pageTitle">Dashboard</h2>
+      <div class="header-actions">
+        <div class="admin-auth">
+          <input type="password" id="adminTokenInput" placeholder="Admin token" autocomplete="current-password">
+          <button type="button" onclick="verifyAdminToken()">Verify</button>
+          <span class="admin-auth-status" id="adminAuthStatus">Not verified</span>
+        </div>
+        <input type="date" id="dateFilter" onchange="applyDateFilter()">
+        <button class="refresh-btn" id="refreshBtn" onclick="refreshCurrentPage()">⟳ Refresh</button>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- ═══ PAGE: DASHBOARD ═══ -->
+      <div class="page active" id="page-dashboard">
+        <div class="stats-grid" id="dashboardStats">
+          <div class="stat-card"><div class="stat-value" id="statAgents">—</div><div class="stat-label">Agents</div><div class="stat-sub" id="statAgentsSub">loading...</div></div>
+          <div class="stat-card"><div class="stat-value" id="statModels">—</div><div class="stat-label">Models</div><div class="stat-sub" id="statModelsSub">loading...</div></div>
+          <div class="stat-card"><div class="stat-value" id="statSessions">—</div><div class="stat-label">Sessions</div><div class="stat-sub" id="statSessionsSub">active</div></div>
+          <div class="stat-card"><div class="stat-value" id="statUptime">—</div><div class="stat-label">Uptime</div><div class="stat-sub" id="statUptimeSub">loading...</div></div>
+          <div class="stat-card"><div class="stat-value" id="statProviders">—</div><div class="stat-label">Providers</div><div class="stat-sub" id="statProvidersSub">loading...</div></div>
+          <div class="stat-card"><div class="stat-value" id="statHealth"><span style="color:var(--green)">✓</span></div><div class="stat-label">Health</div><div class="stat-sub" id="statHealthSub">connected</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>System Overview</h3><span style="font-size:11px;color:var(--text2)" id="overviewTime">—</span></div>
+          <div class="card-body" id="overviewBody">
+            <div class="loading">Loading system data...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: AGENTS ═══ -->
+      <div class="page" id="page-agents">
+        <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="agentOnlineCount">—</div><div class="stat-label">Online</div></div>
+          <div class="stat-card"><div class="stat-value" id="agentBusyCount">—</div><div class="stat-label">Busy</div></div>
+          <div class="stat-card"><div class="stat-value" id="agentErrorCount">—</div><div class="stat-label">Errors</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Agent Team — Mission Barisal</h3><span style="font-size:11px;color:var(--text2)" id="agentStatusLine">6 agents online</span></div>
+          <div class="card-body"><div class="agent-grid" id="agentGrid"><div class="loading">Loading agents...</div></div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: AGENT MANAGER ═══ -->
+      <div class="page" id="page-agent-manager">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="mgrTotalAgents">—</div><div class="stat-label">Total Agents</div></div>
+          <div class="stat-card"><div class="stat-value" id="mgrEnabledAgents">—</div><div class="stat-label">Enabled</div></div>
+          <div class="stat-card"><div class="stat-value" id="mgrDisabledAgents">—</div><div class="stat-label">Disabled</div></div>
+          <div class="stat-card"><div class="stat-value" id="mgrDbStatus"><span style="color:var(--green)">✓</span></div><div class="stat-label">DB Status</div></div>
+        </div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-header">
+            <h3>Add New Agent</h3>
+            <button class="refresh-btn" onclick="showNewAgentForm()">+ New Agent</button>
+          </div>
+          <div class="card-body" id="newAgentForm" style="display:none">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Agent ID (unique)</label>
+                <input type="text" id="mgrNewId" placeholder="e.g. my-custom-agent" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Display Name</label>
+                <input type="text" id="mgrNewName" placeholder="e.g. My Custom Agent" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Role</label>
+                <select id="mgrNewRole" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+                  <option value="general">General</option>
+                  <option value="architecture">Architecture</option>
+                  <option value="debugging">Debugging</option>
+                  <option value="security">Security</option>
+                  <option value="performance">Performance</option>
+                  <option value="documentation">Documentation</option>
+                  <option value="quality">Quality</option>
+                  <option value="customer-experience">Customer Experience</option>
+                  <option value="ecommerce-operations">E-Commerce Operations</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Model</label>
+                <select id="mgrNewModel" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+                  <option value="">-- Select Model --</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Priority (lower = higher)</label>
+                <input type="text" inputmode="numeric" id="mgrNewPriority" value="50" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px;font-family:monospace">
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Expertise</label>
+                <input type="text" id="mgrNewExpertise" placeholder="e.g. debugging, code review, testing" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+              </div>
+              <div style="grid-column:1/-1">
+                <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Persona (system prompt / instructions)</label>
+                <textarea id="mgrNewPersona" rows="4" placeholder="You are a helpful assistant..." style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px;resize:vertical;font-family:inherit"></textarea>
+              </div>
+              <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end">
+                <button class="refresh-btn" onclick="hideNewAgentForm()" style="padding:8px 16px">Cancel</button>
+                <button class="refresh-btn" onclick="createNewAgent()" style="padding:8px 16px;background:var(--green);color:#fff;border-color:var(--green)">Create Agent</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>All Agents — Database Management</h3>
+            <div style="display:flex;gap:6px">
+              <input type="text" id="mgrSearch" placeholder="Search agents..." style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius: 0px;font-size:12px;width:180px" oninput="filterManagerAgents()">
+              <button class="refresh-btn" onclick="loadAgentManager()">⟳ Refresh</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="agentManagerList"><div class="loading">Loading agents from database...</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: MODELS ═══ -->
+      <div class="page" id="page-models">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="modelTotalCount">—</div><div class="stat-label">Total Models</div></div>
+          <div class="stat-card"><div class="stat-value" id="modelProviderCount">—</div><div class="stat-label">Providers</div></div>
+          <div class="stat-card"><div class="stat-value" id="modelTypeChat">—</div><div class="stat-label">Chat Models</div></div>
+          <div class="stat-card"><div class="stat-value" id="modelTypeOther">—</div><div class="stat-label">Other</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Available Models</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">
+              <input type="text" id="modelSearch" placeholder="Search model..." style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius: 0px;font-size:12px;flex:1 1 120px;min-width:90px;max-width:180px" oninput="filterModels()">
+              <select id="modelProviderFilter" onchange="filterModels()" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius: 0px;font-size:12px;flex:0 0 auto">
+                <option value="">All Providers</option>
+              </select>
+              <button class="refresh-btn" id="modelSyncBtn" onclick="syncAllModels()" style="white-space:nowrap;flex:0 0 auto">⟳ Sync</button>
+            </div>
+          </div>
+          <div class="card-body" style="overflow-x:auto">
+            <table><thead><tr><th>#</th><th>Model ID</th><th>Provider</th><th>API Model</th><th>Type</th><th>Status</th></tr></thead><tbody id="modelTable"><tr><td colspan="6"><div class="loading">Loading models...</div></td></tr></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: SESSIONS ═══ -->
+      <div class="page" id="page-sessions">
+        <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+          <div class="stat-card"><div class="stat-value" id="activeSessions">—</div><div class="stat-label">Active Sessions</div></div>
+          <div class="stat-card"><div class="stat-value" id="totalRequests">—</div><div class="stat-label">Total Requests</div></div>
+          <div class="stat-card"><div class="stat-value" id="totalAgents">—</div><div class="stat-label">Total Agent Calls</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Session Log</h3><span id="sessionDate" style="font-size:11px;color:var(--text2)"></span></div>
+          <div class="card-body"><table><thead><tr><th>Time</th><th>Session ID</th><th>Editor</th><th>Status</th><th>Agent / Model</th></tr></thead><tbody id="sessionTable"><tr><td colspan="5"><div class="loading">Loading sessions...</div></td></tr></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: LOGS ═══ -->
+      <div class="page" id="page-logs">
+        <div class="card">
+          <div class="card-header"><h3>Runtime Logs</h3>
+            <div style="display:flex;gap:6px">
+              <button class="refresh-btn" onclick="document.getElementById('logViewer').innerHTML='<div class=loading>Loading logs...</div>';fetchLogs()">⟳ Refresh</button>
+              <button class="refresh-btn" onclick="document.getElementById('logViewer').innerHTML=''">Clear</button>
+            </div>
+          </div>
+          <div class="card-body"><div class="log-viewer" id="logViewer"><div class="loading">Fetching logs...</div></div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: PROVIDERS ═══ -->
+      <div class="page" id="page-providers">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="provTotal">—</div><div class="stat-label">Total Providers</div></div>
+          <div class="stat-card"><div class="stat-value" id="provModels">—</div><div class="stat-label">Total Models</div></div>
+          <div class="stat-card"><div class="stat-value" id="provActive">—</div><div class="stat-label">Active</div></div>
+          <div class="stat-card"><div class="stat-value" id="provPriority"><span style="color:var(--green)">Active</span></div><div class="stat-label">Status</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Provider Configuration</h3>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+              <span style="font-size:11px;color:var(--text2)" id="providerRefreshTime"></span>
+              <button class="refresh-btn" id="providerSyncBtn" onclick="syncAllModels()" style="white-space:nowrap;flex:0 0 auto">⟳ Sync</button>
+              <button class="refresh-btn" onclick="openProviderModal(null)" style="white-space:nowrap;flex:0 0 auto">+ New Provider</button>
+            </div>
+          </div>
+          <div class="card-body"><table><thead><tr><th>Provider</th><th>Name</th><th>Type</th><th>Endpoint</th><th>Models</th><th>Priority</th><th>Req</th><th>Err</th><th>OK%</th><th>Status</th><th>Actions</th></tr></thead><tbody id="providerTable"><tr><td colspan="11"><div class="loading">Loading providers...</div></td></tr></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Provider Model Distribution</h3></div>
+          <div class="card-body"><div id="providerChart" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px,1fr));gap:12px"><div class="loading">Loading chart...</div></div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: CHAT ═══ -->
+      <div class="page" id="page-chat">
+        <div class="chat-container">
+          <div class="chat-header">
+            <span style="font-weight:600;font-size:14px;">Agent Chat</span>
+            <select id="chatAgentSelect" onchange="onChatAgentChange()">
+              <option value="mission">Mission (All Agents)</option>
+              <option value="code-guru">Manu — Architect</option>
+              <option value="bug-hunter">Jarin — Debugger</option>
+              <option value="security-hero">Brishti — Security</option>
+              <option value="perf-wizard">Rashed — Performance</option>
+              <option value="doc-king">Halim — Documentation</option>
+              <option value="qa-tyrant">Majnu — QA</option>
+            </select>
+            <select id="chatSessionSelect" onchange="loadChatSession(this.value)">
+              <option value="">New Conversation</option>
+            </select>
+            <span class="chat-status" id="chatStatus">ready</span>
+            <button class="refresh-btn" onclick="clearChatHistory()" title="Clear history"></button>
+          </div>
+          <div class="chat-messages" id="chatMessages">
+            <div class="chat-msg agent">
+              <div class="msg-sender">Mission Barisal</div>
+              Hello. I am Mission Barisal AI. Pick an agent above, then send a message.
+              <div class="msg-time">just now</div>
+            </div>
+          </div>
+          <div class="chat-input-area">
+            <input type="text" id="chatInput" placeholder="Message the agent..." onkeydown="if(event.key==='Enter')sendChatMessage()">
+            <button id="chatSendBtn" onclick="sendChatMessage()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: USAGE STATS ═══ -->
+      <div class="page" id="page-usage">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="usageTotalReqs">—</div><div class="stat-label">Total Requests</div></div>
+          <div class="stat-card"><div class="stat-value" id="usageUptime">—</div><div class="stat-label">Uptime</div></div>
+          <div class="stat-card"><div class="stat-value" id="usageActiveModels">—</div><div class="stat-label">Active Models</div></div>
+          <div class="stat-card"><div class="stat-value" id="usageActiveAgents">—</div><div class="stat-label">Active Agents</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div class="card">
+            <div class="card-header"><h3>Agent Usage</h3></div>
+            <div class="card-body"><div id="agentUsageChart"><div class="loading">Loading...</div></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Provider Usage</h3></div>
+            <div class="card-body"><div id="providerUsageChart"><div class="loading">Loading...</div></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Model Usage</h3></div>
+          <div class="card-body" style="overflow-x:auto"><table><thead><tr><th>Model</th><th>Count</th><th>Last Used</th><th>Status</th></tr></thead><tbody id="modelUsageTable"><tr><td colspan="4"><div class="loading">Loading...</div></td></tr></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Domain Requests</h3></div>
+          <div class="card-body"><div id="domainUsageChart"><div class="loading">Loading...</div></div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: MCP & TOOLS ═══ -->
+      <div class="page" id="page-mcp">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="mcpActiveConns">—</div><div class="stat-label">Active Connections</div></div>
+          <div class="stat-card"><div class="stat-value" id="mcpTotalTools">—</div><div class="stat-label">Total Tools</div></div>
+          <div class="stat-card"><div class="stat-value" id="mcpToolCalls">—</div><div class="stat-label">Total Tool Calls</div></div>
+          <div class="stat-card"><div class="stat-value" id="mcpToolErrors">—</div><div class="stat-label">Tool Errors</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>MCP Client Connections</h3></div>
+          <div class="card-body"><div id="mcpClientsList"><div class="loading">Loading...</div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Tool Usage</h3></div>
+          <div class="card-body" style="overflow-x:auto"><table><thead><tr><th>Tool</th><th>Calls</th><th>Errors</th><th>Last Used</th><th>Status</th></tr></thead><tbody id="toolUsageTable"><tr><td colspan="5"><div class="loading">Loading...</div></td></tr></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: TRANSPORT ═══ -->
+      <div class="page" id="page-transport">
+        <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="transportUdsStatus">—</div><div class="stat-label">UDS</div></div>
+          <div class="stat-card"><div class="stat-value" id="transportHttpStatus">—</div><div class="stat-label">HTTP</div></div>
+          <div class="stat-card"><div class="stat-value" id="transportGrpcStatus">—</div><div class="stat-label">gRPC</div></div>
+          <div class="stat-card"><div class="stat-value" id="transportProviderCount">—</div><div class="stat-label">Providers (not transports)</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Inbound Transports</h3>
+            <button class="refresh-btn" onclick="loadTransports()">Reload</button>
+          </div>
+          <div class="card-body">
+            <p style="font-size:12px;color:var(--text2);margin:0 0 12px">
+              Copy a command, <code>cd</code> into any project folder, and run it.
+              UDS is local IPC only: the client must pass <code>--unix-socket</code>.
+              Models and providers are routing targets, not transports.
+            </p>
+            <div id="transportList"><div class="loading">Loading transports...</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>UDS path contract</h3></div>
+          <div class="card-body" id="transportUdsDetail"><div class="loading">Loading UDS state...</div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: SSOT STATUS ═══ -->
+      <div class="page" id="page-ssot">
+        <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
+          <div class="stat-card"><div class="stat-value" id="ssotStatus">—</div><div class="stat-label">SSOT Status</div></div>
+          <div class="stat-card"><div class="stat-value" id="ssotSize">—</div><div class="stat-label">Size</div></div>
+          <div class="stat-card"><div class="stat-value" id="ssotLines">—</div><div class="stat-label">Lines</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>SSOT Auto-Generation</h3></div>
+          <div class="card-body" id="ssotDetails"><div class="loading">Loading...</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Agent Status (Runtime)</h3></div>
+          <div class="card-body"><div id="agentRuntimeStatus"><div class="loading">Loading...</div></div></div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: CONFIG ═══ -->
+      <div class="page" id="page-config">
+        <div class="card">
+          <div class="card-header"><h3>Runtime Configuration</h3>
+            <div style="display:flex;gap:6px">
+              <button class="refresh-btn" onclick="loadConfig()">⟳ Reload</button>
+            </div>
+          </div>
+          <div class="card-body"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody id="configTable"><tr><td colspan="2"><div class="loading">Loading config...</div></td></tr></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Session Verify URL</h3></div>
+          <div class="card-body">
+            <div style="display:flex;gap:8px;align-items:center">
+              <input type="text" id="sessionVerifyInput" value="http://127.0.0.1:5050/api/verify-session"
+                style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+              <button class="refresh-btn" onclick="updateSessionVerifyUrl(document.getElementById('sessionVerifyInput').value)" style="padding:8px 16px">Change Domain</button>
+            </div>
+            <p style="font-size:11px;color:var(--text2);margin-top:8px"></p>
+            <!-- editable runtime config — saved to SQLite settings table, survives restart -->
+            <div style="display:grid;gap:10px;margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+              <strong style="font-size:12px">Edit Runtime Config <span style="font-weight:400;color:var(--text2)">(persists in SQLite — no restart)</span></strong>
+              <label style="font-size:11px;color:var(--text2)">Log Level
+                <select id="cfgLogLevel" style="display:block;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:0px;font-size:12px;width:100%">
+                  <option value="INFO">INFO</option>
+                  <option value="DEBUG">DEBUG</option>
+                  <option value="WARN">WARN</option>
+                  <option value="ERROR">ERROR</option>
+                </select>
+              </label>
+              <label style="font-size:11px;color:var(--text2)">Allowed Origins (one per line)
+                <textarea id="cfgOrigins" rows="4" style="display:block;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:0px;font-size:12px;width:100%;font-family:monospace"></textarea>
+              </label>
+              <label style="font-size:11px;color:var(--text2);display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="cfgAntiDote"> Anti-Dote monitoring enabled
+              </label>
+              <button class="refresh-btn" onclick="saveRuntimeConfig()" style="padding:8px 16px;justify-self:start">Save Config</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Pusher Status</h3></div>
+          <div class="card-body" id="pusherStatusBody">
+            <div class="loading">Checking Pusher...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PAGE: ABOUT ═══ -->
+      <div class="page" id="page-about">
+        <div class="card">
+          <div class="card-header"><h3>About</h3></div>
+          <div class="card-body" id="aboutBody"><div class="loading">Loading...</div></div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+
+  <script>
+    // ═══════════════════════════════════════════════
+    //  STATE
+    // ═══════════════════════════════════════════════
+    const API = '';
+    const CHAT_STORAGE_KEY = 'mb_chat_sessions';
+    const ADMIN_TOKEN_STORAGE_KEY = 'mb_admin_token';
+    let currentPage = 'dashboard';
+    let chatBusy = false;
+    let chatSessions = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '{}');
+    let currentChatSessionId = 'default';
+    let modelDataCache = null;
+    let providerDataCache = null;
+    let agentStatus = {};
+    let agentModelsCache = null; // Cache for available models for agent dropdown
+    let modelDisabledSet = new Set(); // "provider::name" disabled models
+
+    const savedAdminToken = sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
+    if (savedAdminToken) {
+      document.getElementById('adminTokenInput').value = savedAdminToken;
+      document.getElementById('adminAuthStatus').textContent = 'Token saved';
+      // Re-check the SAVED token against the server on page load. If ADMIN_TOKEN
+      // was rotated in .env, the stale sessionStorage copy is dropped right here
+      // instead of being silently attached to every save → 401 loop.
+      verifyAdminToken({ silent: true });
+    }
+
+    // Single reaction point for HTTP 401 — replaces the vague
+    // "Failed to save model: Unauthorized: ADMIN_TOKEN required" with a fixable
+    // instruction, and clears the bad token so it can't be re-sent.
+    function handleUnauthorized() {
+      sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+      const input = document.getElementById('adminTokenInput');
+      const status = document.getElementById('adminAuthStatus');
+      if (input) input.value = '';
+      if (status) {
+        status.textContent = 'Token required';
+        status.style.color = 'var(--red)';
+      }
+      if (input && typeof input.focus === 'function') input.focus();
+      return 'Admin token missing or wrong — paste ADMIN_TOKEN (see .env line 14) into the header field and click Verify.';
+    }
+
+    // Agent status tracking (simulated via request tracking)
+    const AGENT_STATUS = {
+      'code-guru': 'idle', 'bug-hunter': 'idle', 'security-hero': 'idle',
+      'perf-wizard': 'idle', 'doc-king': 'idle', 'qa-tyrant': 'idle'
+    };
+
+    // ═══════════════════════════════════════════════
+    //  SIDEBAR
+    // ═══════════════════════════════════════════════
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebarOverlay').classList.toggle('show');
+    }
+
+    function switchPage(page) {
+      currentPage = page;
+
+      // Sidebar
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+
+      // Page visibility
+      document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+      document.getElementById('page-' + page).classList.add('active');
+
+      // Title
+      const titles = { dashboard:'Dashboard', agents:'Agents', models:'Models',
+        sessions:'Sessions', logs:'Runtime Logs', providers:'Providers',
+        chat:'Agent Chat', usage:'Usage Stats', mcp:'MCP & Tools',
+        transport:'Transport',
+        ssot:'SSOT Status', config:'Config', about:'About' };
+      document.getElementById('pageTitle').textContent = titles[page] || page;
+
+      // Close sidebar on mobile
+      if (window.innerWidth <= 768) { document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebarOverlay').classList.remove('show'); }
+
+      // Load data
+      if (page === 'dashboard') loadDashboard();
+      else if (page === 'agents') loadAgents();
+      else if (page === 'models') loadModels();
+      else if (page === 'sessions') loadSessions();
+      else if (page === 'logs') fetchLogs();
+      else if (page === 'providers') loadProviders();
+      else if (page === 'usage') loadUsageStats();
+      else if (page === 'mcp') loadMcpTools();
+      else if (page === 'transport') loadTransports();
+      else if (page === 'ssot') loadSsotStatus();
+      else if (page === 'config') loadConfig();
+      else if (page === 'about') loadAbout();
+      else if (page === 'agent-manager') loadAgentManager();
+      else if (page === 'chat') populateChatAgents();
+    }
+
+    // Chat dropdown is DB-driven (agents table) — no hardcoded agent list.
+    async function populateChatAgents() {
+      try {
+        const data = await apiFetch('/api/agents');
+        const list = (data && data.agents) || [];
+        if (!list.length) return;
+        const sel = document.getElementById('chatAgentSelect');
+        const cur = sel.value;
+        sel.innerHTML = '<option value="mission">Mission (All Agents)</option>' +
+          list.map(a => `<option value="${a.id}">${a.name || a.id}</option>`).join('');
+        if (cur) sel.value = cur;
+        document.getElementById('chatStatus').textContent = 'ready';
+      } catch (_) {}
+    }
+
+    function refreshCurrentPage() {
+      const btn = document.getElementById('refreshBtn');
+      btn.classList.add('spinning');
+      switchPage(currentPage);
+      setTimeout(() => btn.classList.remove('spinning'), 1000);
+    }
+
+    function applyDateFilter() {
+      const date = document.getElementById('dateFilter').value;
+      if (date) {
+        document.getElementById('sessionDate').textContent = '' + date;
+        loadSessions(date);
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  API HELPERS
+    // ═══════════════════════════════════════════════
+    function adminHeaders(headers) {
+      const result = { ...(headers || {}) };
+      const token = document.getElementById('adminTokenInput')?.value.trim();
+      if (token) result['X-Admin-Token'] = token;
+      return result;
+    }
+
+    async function verifyAdminToken(opts) {
+      const silent = !!(opts && opts.silent);
+      const input = document.getElementById('adminTokenInput');
+      const status = document.getElementById('adminAuthStatus');
+      const token = input.value.trim();
+      if (!token) {
+        if (silent) return false;
+        status.textContent = 'Enter a token';
+        status.style.color = 'var(--orange)';
+        return false;
+      }
+      try {
+        const response = await fetch(API + '/api/admin/agents', { headers: adminHeaders() });
+        const data = await response.json().catch(() => ({}));
+        // Auth is checked BEFORE sqlite/DB, so anything except 401 means the
+        // token was accepted (503 = valid token, server-side issue).
+        if (response.status === 401) throw new Error(data.error || 'Unauthorized');
+        sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+        if (response.status === 200 && !data.error) {
+          status.textContent = 'Verified';
+          status.style.color = 'var(--green)';
+        } else {
+          status.textContent = 'Token OK (server: ' + (data.error || ('HTTP ' + response.status)) + ')';
+          status.style.color = 'var(--orange)';
+        }
+        if (!silent) loadAgents();
+        return true;
+      } catch (e) {
+        // Only an auth rejection invalidates the saved token.
+        sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+        if (silent) {
+          input.value = '';
+          status.textContent = 'Saved token invalid — re-enter';
+          status.style.color = 'var(--orange)';
+        } else {
+          status.textContent = responseIsAuth(e) ? 'Invalid token' : 'Server unreachable';
+          status.style.color = 'var(--red)';
+        }
+        return false;
+      }
+    }
+
+    function responseIsAuth(e) {
+      return /Unauthorized|ADMIN_TOKEN|401/i.test((e && e.message) || '');
+    }
+
+    async function apiFetch(path, options) {
+      try {
+        const requestOptions = { ...(options || {}), headers: adminHeaders(options?.headers) };
+        const r = await fetch(API + path, requestOptions);
+        if (r.status === 401) {
+          // Auth failed: clear the stale token and surface a fixable message.
+          return { error: handleUnauthorized(), unauthorized: true, status: 401 };
+        }
+        // Read the body even on failure: a provider-key rejection carries the
+        // real reason (validation HTTP status / upstream message) and hiding it
+        // behind "HTTP 400" made the admin chase a phantom bug.
+        let payload = null;
+        try { payload = await r.json(); } catch (_) { payload = null; }
+        if (!r.ok) {
+          const err = payload && payload.error;
+          const msg = typeof err === 'string' ? err : err && err.message;
+          return { ...(payload || {}), error: msg || ('HTTP ' + r.status), status: r.status };
+        }
+        return payload || {};
+      } catch (e) { return { error: e.message }; }
+    }
+
+    function fmtTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString('bn-BD', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    }
+
+    function fmtUptime(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return h + 'h ' + m + 'm ' + s + 's';
+    }
+
+    function ago(ts) {
+      const diff = Date.now() - new Date(ts).getTime();
+      const s = Math.floor(diff / 1000);
+      if (s < 60) return s + 's ago';
+      const m = Math.floor(s / 60);
+      if (m < 60) return m + 'm ago';
+      return Math.floor(m / 60) + 'h ago';
+    }
+
+    // ═══════════════════════════════════════════════
+    //  DASHBOARD
+    // ═══════════════════════════════════════════════
+    async function loadDashboard() {
+      const [health, identity, norm, cfg, publicAgents] = await Promise.all([
+        apiFetch('/health'), apiFetch('/identity'), apiFetch('/api/normalize-list'), apiFetch('/api/config'), apiFetch('/api/agents')
+      ]);
+
+      // Live count only: /health already reports it, /api/agents is the
+      // fallback. Never show a hardcoded number when the API is silent.
+      const liveAgentCount = Array.isArray(publicAgents.agents) ? publicAgents.agents.length : '—';
+      const agents = health.agents || liveAgentCount;
+      const models = health.models || (norm.models ? norm.models.length : '—');
+      const sessions = health.session_count || 0;
+      const uptime = health.uptime || 0;
+      const providers = norm.providers ? norm.providers.length : '—';
+      const logLevel = cfg.config ? cfg.config.logLevel : '—';
+
+      document.getElementById('statAgents').textContent = agents;
+      document.getElementById('statAgentsSub').textContent = 'online';
+      document.getElementById('statModels').textContent = models;
+      document.getElementById('statModelsSub').textContent = 'across ' + providers + ' providers';
+      document.getElementById('statSessions').textContent = sessions;
+      document.getElementById('statSessionsSub').textContent = sessions === 0 ? 'no active sessions' : 'active';
+      document.getElementById('statUptime').textContent = fmtUptime(uptime);
+      document.getElementById('statUptimeSub').textContent = 'since last restart';
+      document.getElementById('statProviders').textContent = providers;
+      document.getElementById('statProvidersSub').textContent = 'connected';
+      document.getElementById('statHealth').innerHTML = health.healthy ? '<span style="color:var(--green)">✓ Healthy</span>' : '<span style="color:var(--red)">✗ Unhealthy</span>';
+      document.getElementById('statHealthSub').textContent = 'v' + (health.version || '—');
+
+      // Sidebar badges
+      document.getElementById('dashBadge').textContent = agents + '·' + models;
+      document.getElementById('agentBadge').textContent = agents;
+      document.getElementById('modelBadge').textContent = models;
+      document.getElementById('sessionBadge').textContent = sessions;
+
+      // Server uptime in footer
+      document.getElementById('serverUptime').textContent = fmtUptime(uptime) + ' up';
+
+      // Overview
+      document.getElementById('overviewTime').textContent = 'updated ' + fmtTime(Date.now());
+      document.getElementById('overviewBody').innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+          <div><strong>Version:</strong> ${health.version || '—'}</div>
+          <div><strong>Pusher:</strong> ${health.pusher ? 'Enabled' : 'Disabled'}</div>
+          <div><strong>Rate Limited:</strong> ${health.rate_limit && health.rate_limit.limited ? 'Yes' : 'No'}</div>
+          <div><strong>Log Level:</strong> ${logLevel}</div>
+          <div><strong>Owner:</strong> ${identity.system_identity?.branding?.owner || '—'}</div>
+          <div><strong>Location:</strong> ${identity.system_identity?.branding?.location || '—'}</div>
+          <div style="grid-column:1/-1">
+            <strong>Tagline:</strong> ${identity.system_identity?.tagline || '—'}
+          </div>
+        </div>
+      `;
+
+      // Auto-refresh every 30s
+      if (window._dashTimer) clearTimeout(window._dashTimer);
+      window._dashTimer = setTimeout(loadDashboard, 30000);
+    }
+
+    // ═══════════════════════════════════════════════
+    //  AGENTS
+    // ═══════════════════════════════════════════════
+    async function loadAgents() {
+      // First load models for the dropdown
+      if (!agentModelsCache) {
+        const modelsData = await apiFetch('/api/normalize-list');
+        if (!modelsData.error && modelsData.models) {
+          agentModelsCache = modelsData.models;
+        }
+      }
+      
+      // Prefer the DB-backed admin API, but keep the read-only list visible when
+      // ADMIN_TOKEN protects the admin endpoint. Agent metadata is already
+      // intentionally exposed by /api/agents.
+      let adminData = await apiFetch('/api/admin/agents');
+      if (adminData.error || !adminData.agents) {
+        const publicData = await apiFetch('/api/agents');
+        if (!publicData.error && Array.isArray(publicData.agents)) {
+          adminData = {
+            count: publicData.agents.length,
+            agents: publicData.agents.map(a => ({
+              ...a,
+              expertise: '',
+              enabled: 1,
+              priority: 99,
+              updated_at: 0
+            }))
+          };
+        }
+      }
+      
+      agentManagerData = adminData.agents || [];
+      
+      if (adminData.error || !adminData.agents) {
+        document.getElementById('agentGrid').innerHTML = '<p style="color:var(--red)">Failed to load agents: ' + (adminData.error || 'Unknown') + '</p>';
+        return;
+      }
+      
+      const colors = { 'code-guru':'var(--blue)', 'bug-hunter':'var(--red)', 'security-hero':'var(--green)',
+        'perf-wizard':'var(--orange)', 'doc-king':'var(--purple)', 'qa-tyrant':'var(--text)',
+        'team-heart':'var(--pink)', 'customer-experience-specialist':'var(--cyan)', 'ecommerce-operations-analyst':'var(--teal)' };
+      const icons = { 'code-guru':'', 'bug-hunter':'', 'security-hero':'',
+        'perf-wizard':'', 'doc-king':'', 'qa-tyrant':'',
+        'team-heart':'', 'customer-experience-specialist':'', 'ecommerce-operations-analyst':'' };
+      
+      // Initialize status for any new agents
+      adminData.agents.forEach(a => { if (!AGENT_STATUS[a.id]) AGENT_STATUS[a.id] = 'idle'; });
+      
+      // Build model dropdown options (shared for all agents)
+      let modelOptions = '<option value="">-- Select Model --</option>';
+      if (agentModelsCache) {
+        agentModelsCache.forEach(m => {
+          const modelName = m.model || m.name || m.id;
+          const provider = m.provider || 'unknown';
+          const displayName = `${modelName} (${provider})`;
+          modelOptions += `<option value="${modelName}">${displayName}</option>`;
+        });
+      }
+      
+      // Render as list items (not cards)
+      document.getElementById('agentGrid').innerHTML = adminData.agents.map(a => {
+        const status = AGENT_STATUS[a.id] || 'idle';
+        const statusHtml = status === 'idle' ? '<span class="tag tag-green">Idle</span>' :
+          status === 'busy' ? '<span class="tag tag-orange">Busy</span>' :
+          '<span class="tag tag-red">Error</span>';
+        
+        // Use expertise as persona for the API call (backend requires persona field)
+        const personaForSave = a.expertise || a.role || 'Agent';
+        
+        const currentModel = a.model ? `<code>${a.model}</code>` : '<span style="color:var(--text2)">Not set</span>';
+        const expertise = a.expertise ? `<div class="agent-expertise" style="font-size:12px;color:var(--text2);margin:4px 0;">${a.expertise.slice(0, 100)}${a.expertise.length > 100 ? '...' : ''}</div>` : '';
+        
+        // Pre-select current model in dropdown
+        let modelOptionsWithSelection = modelOptions;
+        if (a.model) {
+          modelOptionsWithSelection = modelOptions.replace(
+            `value="${a.model}"`,
+            `value="${a.model}" selected`
+          );
+        }
+        
+        return `<div class="agent-list-item" style="border-left-color:${colors[a.id] || 'var(--blue)'}" data-agent-id="${a.id}">
+          <div class="agent-list-header">
+            <div class="agent-list-info">
+              <div class="agent-list-name">${icons[a.id] || ''} ${a.name || a.id}</div>
+              <div class="agent-list-meta">
+                <span class="agent-role-badge" style="background:${colors[a.id] || 'var(--blue)'};color:white;padding:2px 8px;border-radius:3px;font-size:11px;">${a.role || 'general'}</span>
+                <span class="agent-id">ID: ${a.id}</span>
+                <span class="agent-priority">Priority: ${a.priority || 'N/A'}</span>
+              </div>
+              ${expertise}
+            </div>
+            <div class="agent-list-status">${statusHtml}</div>
+          </div>
+          <div class="agent-list-model-section">
+            <div class="agent-current-model" style="margin-bottom:8px;">
+              <span style="font-size:12px;color:var(--text2);">Current Model:</span>
+              <span style="margin-left:8px;">${currentModel}</span>
+            </div>
+            <div class="agent-model-selector" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:12px;color:var(--text2);white-space:nowrap;">Change Model:</label>
+              <select class="agent-model-dropdown" data-agent-id="${a.id}" data-persona="${personaForSave}" style="flex:1;min-width:200px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius: 0px;font-size:12px;">
+                ${modelOptionsWithSelection}
+              </select>
+              <button class="btn btn-primary agent-save-btn" data-agent-id="${a.id}" data-persona="${personaForSave}" style="padding:6px 12px;font-size:12px;white-space:nowrap;">Save</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+      
+      // Add event listeners for save buttons
+      document.querySelectorAll('.agent-save-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          const agentId = e.target.dataset.agentId;
+          const persona = e.target.dataset.persona;
+          const select = document.querySelector(`.agent-model-dropdown[data-agent-id="${agentId}"]`);
+          const model = select ? select.value : '';
+          
+          if (!model) {
+            alert('Please select a model first');
+            return;
+          }
+          
+          await saveAgentModel(agentId, model, persona);
+        });
+      });
+      
+      // Also keep dropdown change event for convenience (auto-save on change)
+      document.querySelectorAll('.agent-model-dropdown').forEach(select => {
+        select.addEventListener('change', async (e) => {
+          const agentId = e.target.dataset.agentId;
+          const model = e.target.value;
+          if (model) {
+            await saveAgentModel(agentId, model);
+          }
+        });
+      });
+      
+      updateAgentStatusUI();
+    }
+
+// Save agent model association
+    async function saveAgentModel(agentId, model) {
+      const agent = agentManagerData.find(a => a.id === agentId) || {};
+      // Model mapping only — the backend inherits the stored persona. A
+      // synthesized persona here silently overwrote the agent's identity.
+      const body = {
+        id: agentId,
+        model: model,
+        name: agent.name || agentId,
+        role: agent.role || 'general',
+        expertise: agent.expertise || '',
+        enabled: agent.enabled !== undefined ? agent.enabled : 1,
+        priority: agent.priority || 99
+      };
+      try {
+        const response = await fetch(API + '/api/admin/agents', {
+          method: 'POST',
+          headers: adminHeaders({
+            'Content-Type': 'application/json',
+          }),
+          body: JSON.stringify(body)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          alert('Failed to save model: ' + handleUnauthorized());
+          loadAgents();
+          return;
+        }
+        if (result.ok) {
+          const btn = document.querySelector(`.agent-save-btn[data-agent-id="${agentId}"]`);
+          const select = document.querySelector(`.agent-model-dropdown[data-agent-id="${agentId}"]`);
+          if (btn) {
+            const originalText = btn.textContent;
+            btn.textContent = 'Saved!';
+            btn.style.background = 'var(--green)';
+            setTimeout(() => {
+              btn.textContent = originalText;
+              btn.style.background = '';
+            }, 1500);
+          }
+          if (select) {
+            select.style.borderColor = 'var(--green)';
+            setTimeout(() => {
+              select.style.borderColor = 'var(--border)';
+            }, 1000);
+          }
+          loadAgents();
+        } else {
+          alert('Failed to save model: ' + (result.error || 'Unknown error'));
+          loadAgents();
+        }
+      } catch (e) {
+        alert('Error saving model: ' + e.message);
+        loadAgents();
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  MODELS
+    // ═══════════════════════════════════════════════
+    async function loadModels() {
+      const data = await apiFetch('/api/normalize-list');
+      if (data.error) {
+        document.getElementById('modelTable').innerHTML = '<tr><td colspan="6" style="color:var(--red)">Failed: ' + data.error + '</td></tr>';
+        return;
+      }
+      const models = data.models || [];
+      const providers = data.providers || [];
+      // disabled list from server (POST /api/admin/models toggles it)
+      modelDisabledSet = new Set(
+        (data.disabledModels || []).map(d => (d.provider || '') + '::' + (d.name || ''))
+      );
+
+      // Stats
+      document.getElementById('modelTotalCount').textContent = models.length;
+      document.getElementById('modelProviderCount').textContent = providers.length;
+      document.getElementById('modelTypeChat').textContent = models.filter(m => (m.type || 'chat') === 'chat').length;
+      document.getElementById('modelTypeOther').textContent = models.filter(m => (m.type || 'chat') !== 'chat').length;
+
+      // Provider filter
+      const filterSel = document.getElementById('modelProviderFilter');
+      const currentFilter = filterSel.value;
+      filterSel.innerHTML = '<option value="">All Providers</option>';
+      [...new Set(models.map(m => m.provider))].filter(Boolean).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p; opt.textContent = p;
+        filterSel.appendChild(opt);
+      });
+      filterSel.value = currentFilter || '';
+
+      // Cache for search
+      modelDataCache = models;
+      renderModelTable(models, '');
+    }
+
+    function renderModelTable(models, search) {
+      const filtered = models.filter(m => {
+        if (search) {
+          const q = search.toLowerCase();
+          // Normalized rows carry model/apiModel/providerName; id/name alone
+          // made name search miss every provider row.
+          const id = (m.model || m.id || m.name || '').toLowerCase();
+          const api = (m.apiModel || '').toLowerCase();
+          const prov = (m.provider || '').toLowerCase();
+          const provName = (m.providerName || '').toLowerCase();
+          if (!id.includes(q) && !api.includes(q) && !prov.includes(q) && !provName.includes(q)) return false;
+        }
+        const provFilter = document.getElementById('modelProviderFilter')?.value;
+        if (provFilter && m.provider !== provFilter) return false;
+        return true;
+      });
+      document.getElementById('modelTable').innerHTML = filtered.length
+        ? filtered.map((m, i) => {
+            const name = m.model || m.id || m.name || '—';
+            const key = (m.provider || '') + '::' + name;
+            const off = modelDisabledSet.has(key) || m.enabled === false;
+            return `
+          <tr style="${off ? 'opacity:.55' : ''}">
+            <td>${i + 1}</td>
+            <td><code>${name}</code></td>
+            <td>${m.providerName || m.provider || '—'}</td>
+            <td style="font-size:11px;color:var(--text2)">${m.apiModel || m.model || m.name || '—'}</td>
+            <td><span class="tag tag-blue">${m.type || 'chat'}</span></td>
+            <td>
+              ${off ? '<span class="tag tag-red">Off</span>' : '<span class="tag tag-green">On</span>'}
+              <button class="refresh-btn" onclick="toggleModelEnabled('${(m.provider || '').replace(/'/g, "\\'")}', '${String(name).replace(/'/g, "\\'")}', ${off ? 1 : 0})" style="padding:2px 6px;font-size:10px;margin-left:4px;">${off ? 'Enable' : 'Disable'}</button>
+            </td>
+          </tr>`;
+          }).join('')
+        : '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No matching models</td></tr>';
+    }
+
+    // Toggle a single model on/off — POST /api/admin/models (persisted in SQLite)
+    async function toggleModelEnabled(provider, name, enable) {
+      if (!enable && !confirm('Disable model "' + name + '" (' + provider + ')? It will be skipped in all requests.')) return;
+      try {
+        const r = await apiFetch('/api/admin/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider, name, enabled: enable ? 1 : 0 })
+        });
+        if (r.error) { alert('Failed: ' + r.error); return; }
+        await loadModels();
+      } catch (e) { alert('Error: ' + e.message); }
+    }
+
+    function filterModels() {
+      if (modelDataCache) {
+        renderModelTable(modelDataCache, document.getElementById('modelSearch')?.value || '');
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  SESSIONS
+    // ═══════════════════════════════════════════════
+    async function loadSessions(dateFilter) {
+      const [health, statusRes, logRes] = await Promise.all([
+        apiFetch('/health'), apiFetch('/status'), apiFetch('/api/admin/session-log'),
+      ]);
+      const stats = statusRes.stats || {};
+      document.getElementById('activeSessions').textContent = health.session_count || 0;
+      document.getElementById('totalRequests').textContent = stats.totalRequests || '—';
+      document.getElementById('totalAgents').textContent =
+        (logRes && logRes.agent_calls != null ? logRes.agent_calls : null) ??
+        stats.totalAgents ?? stats.agents ?? '—';
+
+      // SQLite-backed session history (session_log table — survives restart)
+      const sessions = (logRes && logRes.sessions) || [];
+      document.getElementById('sessionTable').innerHTML = sessions.length
+        ? sessions.map(s => `
+          <tr>
+            <td>${s.last_seen ? fmtTime(Number(s.last_seen)) : '—'}</td>
+            <td><code>${(s.id || '').slice(0, 12)}</code></td>
+            <td>${s.editor || '—'}${s.user_agent ? '<div style="font-size:10px;color:var(--text2)">' + String(s.user_agent).slice(0, 42) + '</div>' : ''}</td>
+            <td><span class="tag ${s.status === 'active' ? 'tag-green' : 'tag-orange'}">${s.status || 'unknown'}</span>
+                <span class="tag tag-blue">${s.requests || 0} req</span></td>
+            <td style="font-size:11px">${s.agent || '—'}${s.model ? ' · ' + s.model : ''}${s.provider ? ' <span class="tag tag-blue">@' + s.provider + '</span>' : ''}</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5" style="text-align:center;color:var(--text2)">No sessions recorded yet — send one chat message and it will appear here.</td></tr>';
+      if (!dateFilter) document.getElementById('sessionDate').textContent = '' + new Date().toISOString().slice(0,10);
+    }
+
+    // ═══════════════════════════════════════════════
+    //  LOGS
+    // ═══════════════════════════════════════════════
+    async function fetchLogs() {
+      const viewer = document.getElementById('logViewer');
+      try {
+        const r = await fetch(API + '/api/config');
+        const cfg = await r.json();
+        // Display runtime config as log entries for now
+        const entries = cfg.config ? Object.entries(cfg.config) : [];
+        viewer.innerHTML = entries.length
+          ? entries.map(([k, v]) =>
+            `<div class="log-line"><span class="log-time">[${fmtTime(Date.now())}]</span> [<span class="log-info">CONFIG</span>] ${k} = ${typeof v === 'object' ? JSON.stringify(v) : v}</div>`
+          ).join('')
+          : '<div class="log-line">No log data available. Check server console for runtime logs.</div>';
+
+        // Also show recent health events
+        const health = await apiFetch('/health');
+        viewer.innerHTML += `<div class="log-line"><span class="log-time">[${fmtTime(Date.now())}]</span> [<span class="log-ok">HEALTH</span>] Agents: ${health.agents} | Models: ${health.models} | Uptime: ${fmtUptime(health.uptime || 0)}</div>`;
+        viewer.scrollTop = viewer.scrollHeight;
+      } catch (e) {
+        viewer.innerHTML = '<div class="log-line"><span class="log-time">[—]</span> [<span class="log-error">ERROR</span>] ' + e.message + '</div>';
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  PROVIDERS
+    // ═══════════════════════════════════════════════
+    async function loadProviders() {
+      const data = await apiFetch('/api/normalize-list');
+      if (data.error) {
+        document.getElementById('providerTable').innerHTML = '<tr><td colspan="11" style="color:var(--red)">Failed: ' + data.error + '</td></tr>';
+        return;
+      }
+      const providerMap = {};
+      (data.providers || []).forEach(p => { providerMap[p.id] = Object.assign({}, p); });
+      const allModels = data.models || [];
+
+      // GET /api/admin/providers is the richer source: DB/env key origin,
+      // socket path, model count and normalized priority. It needs the admin
+      // token; without one we still render from normalize-list.
+      const adm = await apiFetch('/api/admin/providers');
+      if (adm && Array.isArray(adm.providers)) {
+        adm.providers.forEach(p => {
+          providerMap[p.id] = Object.assign({}, providerMap[p.id] || {}, p);
+        });
+      }
+      const providers = Object.values(providerMap).sort(
+        (a, b) => (Number(a.priority) || 99) - (Number(b.priority) || 99) || String(a.id).localeCompare(String(b.id))
+      );
+      providerDataCache = providers;
+
+      // Stats
+      document.getElementById('provTotal').textContent = providers.length;
+      document.getElementById('provModels').textContent = allModels.length;
+      document.getElementById('provActive').textContent = providers.filter(p => p.enabled !== false).length;
+      const priorities = providers.map(p => Number(p.priority)).sort((a, b) => a - b);
+      const contiguous = priorities.every((n, i) => n === i + 1);
+      document.getElementById('provPriority').innerHTML = contiguous
+        ? '<span style="color:var(--green)">1…' + priorities.length + '</span>'
+        : '<span style="color:var(--orange)">⚠ ' + priorities.join(',') + '</span>';
+      document.getElementById('providerRefreshTime').textContent = 'updated ' + fmtTime(Date.now());
+
+      if (!providers.length) {
+        document.getElementById('providerTable').innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--text2)">No providers registered — add one or check .env</td></tr>';
+        document.getElementById('providerChart').innerHTML = '';
+        return;
+      }
+
+      // Table — key origin, endpoint and enable/disable/edit/delete per row.
+      document.getElementById('providerTable').innerHTML = providers.map(p => {
+        const on = p.enabled !== false;
+        const modelCount = Array.isArray(p.models) ? p.models.length : (Number(p.models) || 0);
+        const keyBadge = p.keySource === 'db'
+          ? '<span class="tag tag-green">key: DB</span>'
+          : p.keySource === 'env'
+            ? '<span class="tag tag-blue">key: env</span>'
+            : p.requiresKey
+              ? '<span class="tag tag-red">key: missing</span>'
+              : '<span class="tag tag-purple">no key needed</span>';
+        const endpoint = p.socketPath
+          ? '<code title="' + String(p.socketPath).replace(/"/g, '&quot;') + '">UDS ' + String(p.socketPath).slice(0, 34) + '</code>'
+          : (p.baseUrl ? String(p.baseUrl).slice(0, 40) + (String(p.baseUrl).length > 40 ? '…' : '') : '—');
+        const canDelete = p.source === 'db' && !['opencode', 'groq', 'gemini', 'ollama'].includes(p.id);
+        const toggle = p.envDisabled
+          ? '<span class="tag tag-orange" title="Disabled by .env; change the env flag and restart">env locked</span>'
+          : `<button class="refresh-btn" onclick="toggleProvider('${String(p.id).replace(/'/g, "\\'")}', ${on ? 0 : 1})" style="padding:2px 6px;font-size:10px;margin-left:4px;">${on ? 'Disable' : 'Enable'}</button>`;
+        return `
+        <tr style="${on ? '' : 'opacity:.55'}">
+          <td><strong>${p.id}</strong></td>
+          <td>${p.displayName || p.name || '—'}${p.displayName && p.name && p.displayName !== p.name ? '<div style="font-size:10px;color:var(--text2)">' + p.name + '</div>' : ''}
+            <div style="margin-top:3px">${keyBadge}</div>
+            <div style="font-size:10px;color:var(--text2)">${p.source === 'db' ? 'DB-managed' : 'from .env'}</div></td>
+          <td><span class="tag tag-blue">${p.type || 'openai'}</span></td>
+          <td style="font-size:11px;font-family:monospace">${endpoint}</td>
+          <td>${modelCount}</td>
+          <td><span class="tag ${modelCount ? 'tag-green' : 'tag-orange'}">${p.priority != null ? p.priority : '—'}</span></td>
+          <td><strong>${p.requests || 0}</strong></td>
+          <td><span class="tag ${p.errors > 0 ? 'tag-red' : 'tag-green'}">${p.errors || 0}</span></td>
+          <td>${p.success_pct == null ? '<span style="color:var(--text2)">—</span>' : '<strong style="color:' + (p.success_pct >= 90 ? 'var(--green)' : (p.success_pct >= 60 ? 'var(--orange)' : 'var(--red)')) + '">' + p.success_pct + '%</strong>'}<div style="font-size:10px;color:var(--text2)">${p.last_used ? ago(p.last_used) : 'never used'}</div></td>
+          <td>
+            ${on ? (p.healthy === false ? '<span class="tag tag-red">Failing</span>' : '<span class="tag tag-green">Online</span>') : '<span class="tag tag-red">Off</span>'}
+            ${p.last_error ? '<div style="font-size:10px;color:var(--red);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + String(p.last_error).replace(/"/g, "'") + '">' + String(p.last_error).slice(0, 40) + '</div>' : ''}
+            ${toggle}
+          </td>
+          <td style="white-space:nowrap">
+            <button class="refresh-btn" onclick="openProviderModal('${String(p.id).replace(/'/g, "\\'")}')" style="padding:2px 6px;font-size:10px;">Edit</button>
+            ${canDelete ? `<button class="refresh-btn" onclick="deleteProvider('${String(p.id).replace(/'/g, "\\'")}')" style="padding:2px 6px;font-size:10px;color:var(--red)">Delete</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('');
+
+      // Model distribution chart
+      document.getElementById('providerChart').innerHTML = providers.map(p => {
+        const count = Array.isArray(p.models) ? p.models.length : (Number(p.models) || 0);
+        const pct = allModels.length ? (count / allModels.length * 100).toFixed(1) : 0;
+        return `<div style="background:var(--bg3);border-radius:var(--radius);padding:12px;text-align:center">
+          <div style="font-size:24px;font-weight:700;color:var(--blue)">${count}</div>
+          <div style="font-size:11px;color:var(--text2)">${p.displayName || p.name || p.id}</div>
+          <div style="margin-top:6px;height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+            <div style="height:100%;width:${pct}%;background:var(--blue);border-radius:2px"></div>
+          </div>
+          <div style="font-size:10px;color:var(--text2);margin-top:4px">${pct}% of total</div>
+        </div>`;
+      }).join('');
+    }
+
+    // ── Result toast: visible feedback instead of a silent reload ──────
+    function showToast(message, kind) {
+      const old = document.getElementById('zcToast');
+      if (old) old.remove();
+      const el = document.createElement('div');
+      el.id = 'zcToast';
+      el.className = 'toast ' + (kind || '');
+      el.textContent = message;
+      document.body.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 6000);
+    }
+
+    // Full sync: env vars + every active provider's live /models (TCP or UDS)
+    // + SQLite upsert + priority normalization. One button, one truth.
+    async function syncAllModels() {
+      const buttons = ['modelSyncBtn', 'providerSyncBtn']
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+      const label = buttons[0] ? buttons[0].textContent : '';
+      buttons.forEach(b => { b.disabled = true; b.textContent = '⟳ Syncing…'; });
+      try {
+        const r = await apiFetch('/api/normalize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'full' })
+        });
+        if (r.error) {
+          showToast('Sync failed: ' + r.error, 'err');
+          return;
+        }
+        const results = r.results || {};
+        const ok = Object.keys(results).filter(k => results[k].ok);
+        const failed = Object.keys(results).filter(k => !results[k].ok);
+        const skipped = failed.filter(k => results[k].skipped);
+        const broken = failed.filter(k => !results[k].skipped);
+        const stored = r.db && r.db.models != null ? r.db.models : (r.db && r.db.count) || null;
+        let msg = 'Sync done — ' + ok.length + ' provider(s) live';
+        if (broken.length) msg += ', ' + broken.length + ' failed (' + broken.join(', ') + ')';
+        if (skipped.length) msg += ', ' + skipped.length + ' skipped (inactive/no key)';
+        if (stored != null) msg += ' · ' + stored + ' models in DB';
+        showToast(msg, broken.length ? 'err' : 'ok');
+        await loadModels();
+        await loadProviders();
+      } catch (e) {
+        showToast('Sync error: ' + e.message, 'err');
+      } finally {
+        buttons.forEach(b => { b.disabled = false; b.textContent = label || '⟳ Sync'; });
+      }
+    }
+
+    // ── Provider create/edit modal ─────────────────────────────────────
+    const PROVIDER_TYPE_LIST = ['openai', 'groq', 'gemini', 'ollama', 'llamacpp', 'opencode'];
+
+    // Models may arrive as strings or {name, apiModel} pairs; the textarea
+    // speaks one dialect only: "public=>api" comma list.
+    function modelsToInput(list) {
+      return (list || []).map(m => {
+        if (typeof m === 'string') return m;
+        const name = m.name || m.model || '';
+        const api = m.apiModel || name;
+        return name === api ? name : name + '=>' + api;
+      }).filter(Boolean).join(', ');
+    }
+
+    // <input type="number"> renders digits in the browser locale, so a bn-BD
+    // client shows "1" as "১" and parseInt() then returns NaN. Keep the raw
+    // value ASCII and normalise anything a user still types in Bengali digits.
+    const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+    function asciiDigits(value) {
+      return String(value == null ? '' : value).replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+    }
+
+    function openProviderModal(providerId) {
+      const existing = providerId
+        ? (providerDataCache || []).find(p => p.id === providerId) || { id: providerId, name: providerId }
+        : null;
+      const editing = !!existing;
+      const old = document.getElementById('providerEditModal');
+      if (old) old.remove();
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay show';
+      overlay.id = 'providerEditModal';
+      overlay.innerHTML = `
+        <div class="modal" style="max-width:640px;width:94vw;max-height:88vh;display:flex;flex-direction:column;overflow:hidden">
+          <h3 style="flex:0 0 auto;margin-bottom:10px">${editing ? 'Edit Provider — ' + existing.id : 'New Provider'}</h3>
+          <div style="display:grid;gap:10px;overflow-y:auto;padding-right:4px;flex:1 1 auto">
+            <label style="font-size:11px;color:var(--text2)">Provider ID
+              <input id="pmId" type="text" value="${editing ? existing.id : ''}" ${editing ? 'disabled' : ''}
+                placeholder="e.g. llama-uds" autocomplete="off" spellcheck="false"
+                style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">
+            </label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <label style="font-size:11px;color:var(--text2)">Display Name
+                <input id="pmName" type="text" value="${editing ? (existing.name || '') : ''}"
+                  style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px">
+              </label>
+              <label style="font-size:11px;color:var(--text2)">Type
+                <select id="pmType" style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px">
+                  ${PROVIDER_TYPE_LIST.map(t => `<option value="${t}" ${editing && existing.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center">
+              <label style="font-size:11px;color:var(--text2)">Priority <span style="color:var(--text2)">(1 = highest; list stays 1..N)</span>
+                <input id="pmPriority" type="text" inputmode="numeric" autocomplete="off" dir="ltr"
+                  value="${editing && existing.priority != null ? String(existing.priority) : ''}" placeholder="auto"
+                  style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">
+              </label>
+              <label style="font-size:11px;color:var(--text2);display:flex;align-items:center;gap:6px">
+                <input id="pmEnabled" type="checkbox" ${!editing || existing.enabled !== false ? 'checked' : ''}> Active (serves models)
+              </label>
+            </div>
+            <label style="font-size:11px;color:var(--text2)">Base URL <span style="color:var(--text2)">(http/https — ignored when a socket is set for requests)</span>
+              <input id="pmBaseUrl" type="text" value="${editing ? (existing.baseUrl || '') : ''}" placeholder="e.g. https://api.localhost/v1"
+                style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">
+            </label>
+            <label style="font-size:11px;color:var(--text2)">UDS Socket Path <span style="color:var(--text2)">(optional)</span>
+              <input id="pmSocket" type="text" value="${editing ? (existing.socketPath || '') : ''}" placeholder="e.g. /tmp/llama-1000/llama.sock"
+                style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">
+            </label>
+            <label style="font-size:11px;color:var(--text2)">API Key
+              <input id="pmApiKey" type="password" autocomplete="new-password" value=""
+                placeholder="${editing && existing.keySource && existing.keySource !== 'none' ? 'leave blank to keep the existing ' + existing.keySource + ' key' : 'paste the key — validated before saving'}"
+                style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">
+            </label>
+            ${editing && existing.keySource && existing.keySource !== 'none' ? `
+            <label style="font-size:11px;color:var(--text2);display:flex;align-items:center;gap:6px">
+              <input id="pmClearKey" type="checkbox"> Remove the stored ${existing.keySource} key (env fallback still applies)
+            </label>` : ''}
+            <label style="font-size:11px;color:var(--text2)">Models <span style="color:var(--text2)">(comma separated; alias as public=>api)</span>
+              <textarea id="pmModels" rows="2" style="display:block;width:100%;margin-top:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:0px;font-size:12px;font-family:monospace">${editing ? modelsToInput(existing.modelList || existing.models) : ''}</textarea>
+            </label>
+          </div>
+          <div id="pmError" style="display:none;color:var(--red);font-size:12px;background:rgba(255,107,120,.08);border:1px solid var(--red);border-radius:0px;padding:8px 10px;margin-top:10px;flex:0 0 auto"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);flex:0 0 auto">
+            <button class="refresh-btn" onclick="document.getElementById('providerEditModal').remove()" style="padding:8px 18px;min-width:110px;justify-content:center">Cancel</button>
+            <button class="refresh-btn" id="pmSaveBtn" onclick="saveProvider(${editing ? "'" + existing.id + "'" : 'null'})" style="padding:8px 18px;min-width:150px;justify-content:center;background:var(--green);color:#fff;border-color:var(--green)">${editing ? 'Save Changes' : 'Create Provider'}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(overlay);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+    }
+
+    async function saveProvider(providerId) {
+      const errBox = document.getElementById('pmError');
+      const btn = document.getElementById('pmSaveBtn');
+      const showErr = (msg) => {
+        errBox.style.display = 'block';
+        errBox.textContent = msg;
+      };
+      errBox.style.display = 'none';
+      const body = {
+        action: 'save',
+        id: asciiDigits(document.getElementById('pmId').value.trim()),
+        name: document.getElementById('pmName').value.trim(),
+        type: document.getElementById('pmType').value,
+        baseUrl: document.getElementById('pmBaseUrl').value.trim(),
+        socketPath: document.getElementById('pmSocket').value.trim(),
+        apiKey: document.getElementById('pmApiKey').value.trim(),
+        models: document.getElementById('pmModels').value.trim(),
+        enabled: document.getElementById('pmEnabled').checked,
+        clearKey: !!(document.getElementById('pmClearKey') && document.getElementById('pmClearKey').checked)
+      };
+      // Blank priority means "keep the current order"; the server renumbers
+      // 1..N after any save anyway, so a typo can never leave a gap.
+      const priorityValue = asciiDigits(document.getElementById('pmPriority').value.trim());
+      if (priorityValue && !/^\d{1,3}$/.test(priorityValue)) {
+        showErr('Priority must be a whole number (1, 2, 3 ...)');
+        return;
+      }
+      if (priorityValue) body.priority = Number(priorityValue);
+      if (!body.id) { showErr('Provider ID is required'); return; }
+      if (!/^[a-z0-9][a-z0-9_-]{1,48}$/i.test(body.id)) {
+        showErr('Provider ID must be 2-49 characters: letters, numbers, _ or -');
+        return;
+      }
+      if (!body.baseUrl && !body.socketPath) { showErr('Base URL or UDS socket path is required'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = body.apiKey ? 'Validating key…' : 'Saving…'; }
+      try {
+        const r = await apiFetch('/api/admin/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (r.error) {
+          showErr(r.error);
+          return;
+        }
+        document.getElementById('providerEditModal').remove();
+        showToast(
+          (providerId ? 'Provider updated' : 'Provider created') + ' — ' + (r.provider ? r.provider.displayName || r.provider.name : body.id) +
+          (body.apiKey ? ' · key validated and stored' : ''),
+          'ok'
+        );
+        await loadProviders();
+        await loadModels();
+      } catch (e) {
+        showErr('Save failed: ' + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = providerId ? 'Save Changes' : 'Create Provider'; }
+      }
+    }
+
+    async function deleteProvider(id) {
+      if (!confirm('Delete provider "' + id + '" and its model rows? Env-defined providers come back on the next env sync.')) return;
+      const r = await apiFetch('/api/admin/providers/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (r.error) { showToast('Delete failed: ' + r.error, 'err'); return; }
+      showToast('Provider deleted: ' + id, 'ok');
+      await loadProviders();
+      await loadModels();
+    }
+
+    // Toggle provider on/off at RUNTIME — persisted to SQLite settings,
+    // enforced by resolveProvider/findNextProvider/AUTO_SYNC (no restart).
+    async function toggleProvider(id, enable) {
+      if (!enable && !confirm('Disable provider "' + id + '"? Its models will be skipped (fallback continues on others).')) return;
+      try {
+        const r = await apiFetch('/api/admin/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, enabled: enable ? 1 : 0 })
+        });
+        if (r.error) { alert('Failed: ' + r.error); return; }
+        await loadProviders();
+      } catch (e) { alert('Error: ' + e.message); }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  CONFIG
+    // ═══════════════════════════════════════════════
+    async function loadConfig() {
+      const [data, health] = await Promise.all([apiFetch('/api/config'), apiFetch('/health')]);
+      if (data.error) {
+        document.getElementById('configTable').innerHTML = '<tr><td colspan="2" style="color:var(--red)">Failed: ' + data.error + '</td></tr>';
+        return;
+      }
+      const cfg = data.config || {};
+
+      // Fill session verify URL
+      if (cfg.sessionVerifyUrl) {
+        document.getElementById('sessionVerifyInput').value = cfg.sessionVerifyUrl;
+      }
+      // Fill editable runtime config controls
+      const cfgLog = document.getElementById('cfgLogLevel');
+      const cfgOrg = document.getElementById('cfgOrigins');
+      const cfgAd = document.getElementById('cfgAntiDote');
+      if (cfgLog && cfg.logLevel) cfgLog.value = cfg.logLevel;
+      if (cfgOrg && Array.isArray(cfg.allowedOrigins)) cfgOrg.value = cfg.allowedOrigins.join('\n');
+      if (cfgAd && typeof cfg.antiDoteEnabled === 'boolean') cfgAd.checked = cfg.antiDoteEnabled;
+
+      // Config table
+      document.getElementById('configTable').innerHTML = Object.entries(cfg).map(([k, v]) => `
+        <tr><td><code>${k}</code></td><td>${typeof v === 'object' ? '<pre style="margin:0;font-size:11px">' + JSON.stringify(v, null, 2) + '</pre>' : v}</td></tr>
+      `).join('');
+
+      // Pusher status
+      const pusherEnabled = health.pusher;
+      document.getElementById('pusherStatusBody').innerHTML = pusherEnabled
+        ? '<p style="color:var(--green)"><strong>Pusher Enabled</strong> — Real-time events active</p>' +
+          '<p style="font-size:12px;color:var(--text2)">Pusher real-time streaming is configured and running. Events: agent-status, mission-event</p>'
+        : '<p style="color:var(--orange)"><strong>Pusher Disabled</strong></p>' +
+          '<p style="font-size:12px;color:var(--text2)">To enable Pusher real-time, add Pusher credentials to .env file:<br>' +
+          '<code style="display:block;margin-top:6px;padding:8px;background:var(--bg3);border-radius: 0px">' +
+          'PUSHER_APP_ID=your_app_id<br>PUSHER_KEY=your_key<br>PUSHER_SECRET=your_secret</code></p>';
+    }
+
+    // ═══════════════════════════════════════════════
+    //  ABOUT
+    // ═══════════════════════════════════════════════
+    async function loadAbout() {
+      const [health, identity] = await Promise.all([apiFetch('/health'), apiFetch('/identity')]);
+      const sys = identity.system_identity || {};
+      const brand = sys.branding || {};
+      document.getElementById('aboutBody').innerHTML = `
+        <div style="display:grid;gap:12px;font-size:13px;">
+          <p><strong>${sys.name || 'Mission Barisal'}</strong> v${health.version || '—'}</p>
+          <p><em>"${sys.tagline || '—'}"</em></p>
+          <hr style="border-color:var(--border);margin:8px 0;">
+          <p><strong>Owner:</strong> ${brand.owner || '—'}</p>
+          <p><strong>Organization:</strong> ${brand.organization || '—'}</p>
+          <p><strong>Address:</strong> ${brand.address || '—'}</p>
+          <p><strong>Location:</strong> ${brand.location || '—'}</p>
+          <p><strong>Phone:</strong> ${brand.contact?.phone || '—'}</p>
+          <p><strong>Email:</strong> ${brand.contact?.email || '—'}</p>
+          <p><strong>Website:</strong> <a href="${brand.contact?.website || '#'}" target="_blank">${brand.contact?.website || '—'}</a></p>
+          <hr style="border-color:var(--border);margin:8px 0;">
+          <p><strong>Runtime:</strong> Zero Dependency — Pure Node.js</p>
+          <p><strong>Protocol:</strong> MCP — Model Context Protocol</p>
+          <p><strong>Agents:</strong> ${health.agents || '—'} | <strong>Models:</strong> ${health.models || '—'}</p>
+        </div>
+      `;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  CHAT — CONVERSATION HISTORY
+    // ═══════════════════════════════════════════════
+    function saveChatSession() {
+      const container = document.getElementById('chatMessages');
+      const msgs = [];
+      container.querySelectorAll('.chat-msg:not(.typing)').forEach(el => {
+        const sender = el.querySelector('.msg-sender')?.textContent || '—';
+        const text = el.textContent.replace(sender, '').trim();
+        const time = el.querySelector('.msg-time')?.textContent || '';
+        const type = el.classList.contains('user') ? 'user' : 'agent';
+        msgs.push({ type, sender, text, time });
+      });
+      if (msgs.length > 1) { // More than just the welcome message
+        if (!chatSessions[currentChatSessionId]) {
+          chatSessions[currentChatSessionId] = { id: currentChatSessionId, title: 'Chat ' + Object.keys(chatSessions).length, createdAt: new Date().toISOString(), messages: [] };
+        }
+        chatSessions[currentChatSessionId].messages = msgs;
+        chatSessions[currentChatSessionId].updatedAt = new Date().toISOString();
+        // Auto-title from first user message
+        const firstUser = msgs.find(m => m.type === 'user');
+        if (firstUser) chatSessions[currentChatSessionId].title = firstUser.text.slice(0, 40) + (firstUser.text.length > 40 ? '...' : '');
+        localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatSessions));
+        refreshChatSessionList();
+      }
+    }
+
+    function refreshChatSessionList() {
+      const sel = document.getElementById('chatSessionSelect');
+      const currentVal = sel.value;
+      sel.innerHTML = '<option value="">New Conversation</option>';
+      const keys = Object.keys(chatSessions).filter(k => k !== 'default' || (chatSessions[k]?.messages?.length > 1));
+      keys.sort((a,b) => new Date(chatSessions[b]?.updatedAt || 0) - new Date(chatSessions[a]?.updatedAt || 0));
+      keys.forEach(k => {
+        const s = chatSessions[k];
+        const title = s?.title || k.slice(0, 12);
+        const date = s?.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : '';
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = '' + title + ' — ' + date;
+        sel.appendChild(opt);
+      });
+      sel.value = currentVal || '';
+    }
+
+    function loadChatSession(sessionId) {
+      if (!sessionId) {
+        currentChatSessionId = 'session_' + Date.now();
+        document.getElementById('chatMessages').innerHTML =
+          '<div class="chat-msg agent"><div class="msg-sender">Mission Barisal</div>New conversation started. <div class="msg-time">just now</div></div>';
+        return;
+      }
+      currentChatSessionId = sessionId;
+      const session = chatSessions[sessionId];
+      if (!session) return;
+      const container = document.getElementById('chatMessages');
+      container.innerHTML = '';
+      (session.messages || []).forEach(m => {
+        const el = document.createElement('div');
+        el.className = 'chat-msg ' + m.type;
+        el.innerHTML = '<div class="msg-sender">' + m.sender + '</div>' +
+          (m.text || '').replace(/\n/g, '<br>') +
+          '<div class="msg-time">' + m.time + '</div>';
+        container.appendChild(el);
+      });
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function clearChatHistory() {
+      if (!confirm('Delete all chat history?')) return;
+      chatSessions = {};
+      localStorage.removeItem(CHAT_STORAGE_KEY);
+      currentChatSessionId = 'session_' + Date.now();
+      document.getElementById('chatMessages').innerHTML =
+        '<div class="chat-msg agent"><div class="msg-sender">Mission Barisal</div>History cleared. New conversation started.<div class="msg-time">just now</div></div>';
+      refreshChatSessionList();
+    }
+
+    function onChatAgentChange() {
+      // Update status indicator
+      const agentId = document.getElementById('chatAgentSelect').value;
+      document.getElementById('chatStatus').textContent = 'ready — ' + agentId;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  CHAT — SEND & RECEIVE
+    // ═══════════════════════════════════════════════
+    async function sendChatMessage() {
+      const input = document.getElementById('chatInput');
+      const msg = input.value.trim();
+      if (!msg || chatBusy) return;
+
+      const agentId = document.getElementById('chatAgentSelect').value;
+
+      // Save previous session before starting new context
+      saveChatSession();
+
+      // Start new session if needed
+      if (!document.getElementById('chatSessionSelect').value) {
+        currentChatSessionId = 'session_' + Date.now();
+      }
+
+      // Add user message
+      addChatMessage('user', msg, 'You');
+      input.value = '';
+
+      // Set agent busy
+      if (agentId !== 'mission') AGENT_STATUS[agentId] = 'busy';
+      updateAgentStatusUI();
+      chatBusy = true;
+      document.getElementById('chatSendBtn').disabled = true;
+      document.getElementById('chatStatus').textContent = '' + (agentId === 'mission' ? 'All agents' : agentId) + ' thinking...';
+
+      // Show typing indicator
+      const typingEl = document.createElement('div');
+      typingEl.className = 'chat-msg typing';
+      typingEl.id = 'chatTyping';
+      typingEl.textContent = agentId === 'mission' ? 'Mission Barisal processing...' : '' + agentId + ' thinking...';
+      document.getElementById('chatMessages').appendChild(typingEl);
+      document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+
+      try {
+        let result;
+        if (agentId === 'mission') {
+          const r = await fetch(API + '/api/mission', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ input: msg, stream: false })
+          });
+          result = await r.json();
+        } else {
+          const r = await fetch(API + '/v1/chat/completions', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+              model: agentId,
+              messages: [{ role: 'user', content: msg }],
+              // server-side tool catalog (web_search, read_file, ...) so
+              // the agent can actually USE tools, not just chat.
+              tools: 'mcp',
+              session_id: currentChatSessionId || undefined,
+              editor: 'admin-panel',
+            })
+          });
+          result = await r.json();
+        }
+
+        const typing = document.getElementById('chatTyping');
+        if (typing) typing.remove();
+
+        let responseText = '';
+        if (result.error) {
+          responseText = 'Error: ' + (result.error.message || JSON.stringify(result.error));
+          addChatMessage('agent', responseText, 'System');
+        } else if (result.combined) {
+          responseText = result.combined;
+          addChatMessage('agent', responseText, 'Mission Barisal');
+        } else if (result.choices && result.choices[0]) {
+          responseText = result.choices[0].message?.content || result.choices[0].delta?.content || JSON.stringify(result.choices[0]);
+          addChatMessage('agent', responseText, '' + agentId);
+        } else {
+          responseText = JSON.stringify(result, null, 2).slice(0, 1000);
+          addChatMessage('agent', 'Response:\n' + responseText, 'System');
+        }
+      } catch (e) {
+        const typing = document.getElementById('chatTyping');
+        if (typing) typing.remove();
+        addChatMessage('agent', 'Connection error: ' + e.message, 'System');
+      }
+
+      // Set agent idle
+      if (agentId !== 'mission') AGENT_STATUS[agentId] = 'idle';
+      updateAgentStatusUI();
+      chatBusy = false;
+      document.getElementById('chatSendBtn').disabled = false;
+      document.getElementById('chatStatus').textContent = 'ready';
+
+      // Save history after response
+      saveChatSession();
+    }
+
+    function addChatMessage(type, text, sender) {
+      const container = document.getElementById('chatMessages');
+      const el = document.createElement('div');
+      el.className = 'chat-msg ' + type;
+      const now = new Date();
+      el.innerHTML = '<div class="msg-sender">' + sender + '</div>' +
+        text.replace(/\n/g, '<br>') +
+        '<div class="msg-time">' + fmtTime(now) + '</div>';
+      container.appendChild(el);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  AGENT RUNTIME STATUS
+    // ═══════════════════════════════════════════════
+    function updateAgentStatusUI() {
+      const counts = { online:0, busy:0, error:0 };
+      Object.values(AGENT_STATUS).forEach(s => {
+        if (s === 'idle') counts.online++;
+        else if (s === 'busy') counts.busy++;
+        else if (s === 'error') counts.error++;
+      });
+      const onlineEl = document.getElementById('agentOnlineCount');
+      const busyEl = document.getElementById('agentBusyCount');
+      const errorEl = document.getElementById('agentErrorCount');
+      if (onlineEl) onlineEl.textContent = counts.online;
+      if (busyEl) busyEl.textContent = counts.busy;
+      if (errorEl) errorEl.textContent = counts.error;
+
+      const lineEl = document.getElementById('agentStatusLine');
+      if (lineEl) lineEl.textContent = counts.online + ' idle | ' + counts.busy + ' busy | ' + counts.error + ' errors';
+
+      // Update agent cards if visible
+      document.querySelectorAll('.agent-card').forEach(card => {
+        const id = card.getAttribute('data-agent-id');
+        if (id && AGENT_STATUS[id]) {
+          const statusEl = card.querySelector('.agent-status');
+          if (statusEl) {
+            const s = AGENT_STATUS[id];
+            statusEl.innerHTML = s === 'idle' ? '<span class="tag tag-green">Idle</span>' :
+              s === 'busy' ? '<span class="tag tag-orange">Busy</span>' :
+              '<span class="tag tag-red">Error</span>';
+          }
+        }
+      });
+    }
+
+    // ═══════════════════════════════════════════════
+    //  PUSHER REAL-TIME CLIENT
+    // ═══════════════════════════════════════════════
+    let pusherConnected = false;
+    function initPusher() {
+      fetch(API + '/api/pusher-config').then(r => r.json()).then(cfg => {
+        if (cfg.enabled && cfg.key) {
+          // Pusher enabled on server — load Pusher JS
+          const script = document.createElement('script');
+          script.src = 'https://js.pusher.com/8.2.0/pusher.min.js';
+          script.onload = () => {
+            try {
+              const pusher = new Pusher(cfg.key, { cluster: cfg.cluster || 'ap2', forceTLS: true });
+              const channel = pusher.subscribe('mission-barisal');
+              channel.bind('agent-status', function(data) {
+                if (data.agent_id && AGENT_STATUS[data.agent_id] !== undefined) {
+                  AGENT_STATUS[data.agent_id] = data.status || 'idle';
+                  updateAgentStatusUI();
+                }
+              });
+              channel.bind('mission-event', function(data) {
+                // Add real-time log entry
+                const viewer = document.getElementById('logViewer');
+                if (viewer) {
+                  viewer.innerHTML += '<div class="log-line"><span class="log-time">[' + fmtTime(Date.now()) + ']</span> [<span class="log-info">PUSHER</span>] ' + (data.message || JSON.stringify(data)) + '</div>';
+                  viewer.scrollTop = viewer.scrollHeight;
+                }
+              });
+              pusherConnected = true;
+              console.log('[ADMIN] Pusher real-time connected');
+            } catch(e) { console.warn('[ADMIN] Pusher init failed:', e); }
+          };
+          document.head.appendChild(script);
+        }
+      }).catch(() => {});
+    }
+
+    // ═══════════════════════════════════════════════
+    //  AGENT RUNTIME STATUS AUTO-REFRESH
+    // ═══════════════════════════════════════════════
+    let agentStatusTimer = null;
+    function startAgentStatusPoll() {
+      if (agentStatusTimer) clearInterval(agentStatusTimer);
+      agentStatusTimer = setInterval(() => {
+        fetch(API + '/health').then(r => r.json()).then(h => {
+          if (h.healthy !== undefined) {
+            document.getElementById('serverUptime').textContent = fmtUptime(h.uptime || 0) + ' up';
+            // Update sidebar badges
+            document.getElementById('dashBadge').textContent = (h.agents || '—') + '·' + (h.models || '—');
+            document.getElementById('agentBadge').textContent = h.agents || '—';
+            document.getElementById('modelBadge').textContent = h.models || '—';
+            document.getElementById('sessionBadge').textContent = h.session_count || 0;
+          }
+        }).catch(() => {});
+      }, 15000); // every 15s
+    }
+
+    // ═══════════════════════════════════════════════
+    //  SESSION VERIFY URL (Domain Change)
+    // ═══════════════════════════════════════════════
+    function updateSessionVerifyUrl(newUrl) {
+      fetch(API + '/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionVerifyUrl: newUrl })
+      }).then(r => r.json()).then(res => {
+        if (res.success) {
+          alert('sessionVerifyUrl updated to: ' + newUrl);
+          loadConfig();
+        } else {
+          alert('Failed: ' + JSON.stringify(res));
+        }
+      }).catch(e => alert('Error: ' + e.message));
+    }
+
+    // Save logLevel + allowedOrigins + antiDoteEnabled → settings KV (SQLite)
+    function saveRuntimeConfig() {
+      const origins = (document.getElementById('cfgOrigins').value || '')
+        .split('\n').map(s => s.trim()).filter(Boolean);
+      fetch(API + '/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          logLevel: document.getElementById('cfgLogLevel').value,
+          allowedOrigins: origins,
+          antiDoteEnabled: document.getElementById('cfgAntiDote').checked,
+          sessionVerifyUrl: document.getElementById('sessionVerifyInput').value,
+        })
+      }).then(r => r.json()).then(res => {
+        if (res.success) {
+          alert('Config saved to SQLite — survives restart!');
+          loadConfig();
+        } else {
+          alert('Failed: ' + JSON.stringify(res));
+        }
+      }).catch(e => alert('Error: ' + e.message));
+    }
+
+    // ═══════════════════════════════════════════════
+    //  USAGE STATS PAGE
+    // ═══════════════════════════════════════════════
+    async function loadUsageStats() {
+      const data = await apiFetch('/api/admin/stats');
+      if (data.error) {
+        console.error('Failed to load usage stats:', data.error);
+        return;
+      }
+
+      // Summary stats
+      document.getElementById('usageTotalReqs').textContent = data.totalRequests || 0;
+      document.getElementById('usageUptime').textContent = fmtUptime(data.uptime || 0);
+      document.getElementById('usageActiveModels').textContent = Object.keys(data.modelUsage || {}).length;
+      document.getElementById('usageActiveAgents').textContent = Object.keys(data.agentUsage || {}).length;
+
+      // Agent usage chart
+      const agentEntries = Object.entries(data.agentUsage || {});
+      document.getElementById('agentUsageChart').innerHTML = agentEntries.length
+        ? agentEntries.sort((a,b) => b[1].count - a[1].count).map(([id, u]) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+            <div>
+              <strong>${id}</strong>
+              <span style="font-size:11px;color:var(--text2);margin-left:8px">${u.count || 0} calls</span>
+            </div>
+            <div>
+              <span class="tag ${u.errors > 0 ? 'tag-red' : 'tag-green'}">${u.errors || 0} errors</span>
+              <span style="font-size:10px;color:var(--text2);margin-left:8px">${u.lastUsed ? ago(u.lastUsed) : 'never'}</span>
+            </div>
+          </div>
+        `).join('')
+        : '<p style="color:var(--text2)">No agent usage data yet</p>';
+
+      // Provider usage chart
+      const providerEntries = Object.entries(data.providerUsage || {});
+      document.getElementById('providerUsageChart').innerHTML = providerEntries.length
+        ? providerEntries.sort((a,b) => b[1].count - a[1].count).map(([id, u]) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+            <div>
+              <strong>${id}</strong>
+              <span style="font-size:11px;color:var(--text2);margin-left:8px">${u.count || 0} calls</span>
+            </div>
+            <div>
+              <span class="tag ${u.rateLimits > 0 ? 'tag-orange' : 'tag-green'}">${u.rateLimits || 0} rate limits</span>
+              <span class="tag ${u.errors > 0 ? 'tag-red' : 'tag-green'}" style="margin-left:4px">${u.errors || 0} errors</span>
+            </div>
+          </div>
+        `).join('')
+        : '<p style="color:var(--text2)">No provider usage data yet</p>';
+
+      // Model usage table
+      const modelEntries = Object.entries(data.modelUsage || {});
+      document.getElementById('modelUsageTable').innerHTML = modelEntries.length
+        ? modelEntries.sort((a,b) => b[1].count - a[1].count).map(([id, u]) => `
+          <tr>
+            <td><code>${id}</code></td>
+            <td><strong>${u.count || 0}</strong></td>
+            <td style="font-size:11px;color:var(--text2)">${u.lastUsed ? ago(u.lastUsed) : 'never'}</td>
+            <td><span class="tag tag-green">active</span></td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="4" style="text-align:center;color:var(--text2)">No model usage data yet</td></tr>';
+
+      // Domain requests chart
+      const domainEntries = Object.entries(data.domainRequests || {});
+      document.getElementById('domainUsageChart').innerHTML = domainEntries.length
+        ? domainEntries.sort((a,b) => b[1].count - a[1].count).map(([domain, u]) => {
+          const pct = data.totalRequests ? (u.count / data.totalRequests * 100).toFixed(1) : 0;
+          return `
+          <div style="margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <strong style="font-size:13px">${domain}</strong>
+              <span style="font-size:12px;color:var(--text2)">${u.count} requests (${pct}%)</span>
+            </div>
+            <div style="height:8px;background:var(--border);border-radius: 0px;overflow:hidden">
+              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--blue),var(--green));border-radius: 0px"></div>
+            </div>
+          </div>
+        `}).join('')
+        : '<p style="color:var(--text2)">No domain data yet</p>';
+    }
+
+    // ═══════════════════════════════════════════════
+    //  MCP & TOOLS PAGE
+    // ═══════════════════════════════════════════════
+    function escTransport(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[c]));
+    }
+
+    function renderTransport(t) {
+      const commands = t.commands
+        ? Object.keys(t.commands).map((name) => ({ name, command: t.commands[name] }))
+        : [{ name: 'command', command: t.command || '' }];
+      const meta = [];
+      if (t.endpoint) meta.push('<div><span style="color:var(--text2)">Endpoint</span> <code>' + escTransport(t.endpoint) + '</code></div>');
+      if (t.bound_path) meta.push('<div><span style="color:var(--text2)">Bound path</span> <code>' + escTransport(t.bound_path) + '</code></div>');
+      if (Array.isArray(t.paths) && t.paths.length) {
+        meta.push('<div><span style="color:var(--text2)">Candidates</span> <code>' +
+          escTransport(t.paths.join('  ->  ')) + '</code></div>');
+      }
+      if (t.fallback_used) meta.push('<div style="color:var(--amber)">Fallback path is active</div>');
+      return '<div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+        '<strong>' + escTransport(t.label || t.id) + '</strong>' +
+        '<span class="badge">' + escTransport(t.status) + '</span></div>' +
+        '<div style="display:grid;gap:4px;font-size:12px;margin-top:8px">' + meta.join('') + '</div>' +
+        commands.map((c) =>
+          '<div style="margin-top:10px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<span style="font-size:11px;color:var(--text2)">' + escTransport(c.name) + '</span>' +
+          '<button class="refresh-btn" onclick="copyTransportCommand(this)">Copy</button></div>' +
+          '<pre style="margin:6px 0 0;padding:10px;background:var(--bg3);border:1px solid var(--border);border-radius:0px;' +
+          'white-space:pre-wrap;word-break:break-word;user-select:all;font-size:12px;line-height:1.5">' +
+          escTransport(c.command) + '</pre></div>'
+        ).join('') +
+        '</div>';
+    }
+
+    async function loadTransports() {
+      const list = document.getElementById('transportList');
+      const detail = document.getElementById('transportUdsDetail');
+      list.innerHTML = '<div class="loading">Loading transports...</div>';
+      try {
+        const res = await fetch(API + '/api/transports');
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        const byId = {};
+        (data.transports || []).forEach((t) => { byId[t.id] = t; });
+        document.getElementById('transportUdsStatus').textContent = (byId.uds && byId.uds.status) || '—';
+        document.getElementById('transportHttpStatus').textContent = (byId.http && byId.http.status) || '—';
+        document.getElementById('transportGrpcStatus').textContent = (byId.grpc && byId.grpc.status) || '—';
+        document.getElementById('transportProviderCount').textContent = (data.providers && data.providers.count) || 0;
+        list.innerHTML = (data.transports || []).map(renderTransport).join('');
+        const uds = byId.uds || {};
+        detail.innerHTML = '<div style="display:grid;gap:6px;font-size:12px">' +
+          '<div><strong>Configured candidates</strong>: <code>' + escTransport((uds.paths || []).join('  ->  ')) + '</code></div>' +
+          '<div><strong>Bound</strong>: <code>' + escTransport(uds.bound_path || 'none') + '</code></div>' +
+          '<div><strong>Fallback used</strong>: ' + (uds.fallback_used ? 'yes' : 'no') + '</div>' +
+          '<div><strong>Protocols</strong>: ' + escTransport((uds.protocols || []).join(', ')) + '</div>' +
+          '<div><strong>Working directory</strong>: <code>' + escTransport(data.working_dir || '') + '</code></div>' +
+          '<div style="color:var(--text2)">' + escTransport((data.providers && data.providers.note) || '') + '</div>' +
+          '</div>';
+      } catch (err) {
+        list.innerHTML = '<div style="color:var(--red)">Transport load failed: ' + escTransport(err.message) + '</div>';
+        detail.innerHTML = '';
+      }
+    }
+
+    function copyTransportCommand(btn) {
+      const pre = btn.parentElement && btn.parentElement.nextElementSibling;
+      const text = pre ? pre.textContent : '';
+      const done = () => {
+        const old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = old; }, 1200);
+      };
+      const fallback = () => {
+        const area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); done(); } catch (_) {}
+        area.remove();
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    async function loadMcpTools() {
+      const [data, toolsRes] = await Promise.all([
+        apiFetch('/api/admin/mcp-connections'),
+        apiFetch('/api/admin/tools'),
+      ]);
+      if (data.error) {
+        console.error('Failed to load MCP data:', data.error);
+        return;
+      }
+
+      // tools now come from the SQLite tool_stats table (calls/errors/
+      // last_used persist across restarts) + admin on/off state.
+      const tools = (toolsRes && toolsRes.tools) || [];
+
+      // Summary
+      document.getElementById('mcpActiveConns').textContent = data.activeConnections || 0;
+      document.getElementById('mcpTotalTools').textContent = (toolsRes && toolsRes.total_tools) || tools.length || 0;
+      const totalCalls = tools.reduce((sum, t) => sum + (t.calls || 0), 0);
+      const totalErrors = tools.reduce((sum, t) => sum + (t.errors || 0), 0);
+      document.getElementById('mcpToolCalls').textContent = totalCalls;
+      document.getElementById('mcpToolErrors').textContent = totalErrors;
+
+      // MCP Clients list
+      const clients = data.clients || [];
+      document.getElementById('mcpClientsList').innerHTML = clients.length
+        ? clients.map(c => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg3);border-radius:var(--radius);margin-bottom:8px">
+            <div>
+              <strong>${c.name || 'Unknown'}</strong>
+              <span style="font-size:11px;color:var(--text2);margin-left:8px">v${c.version || '?'}</span>
+            </div>
+            <div>
+              <span class="tag tag-green">connected</span>
+              <span style="font-size:10px;color:var(--text2);margin-left:8px">${c.workingDir || 'no dir'}</span>
+            </div>
+          </div>
+        `).join('')
+        : '<p style="color:var(--text2)">No MCP clients connected</p>';
+
+      // Tool usage table + on/off toggle
+      document.getElementById('toolUsageTable').innerHTML = tools.length
+        ? tools.sort((a,b) => (b.calls || 0) - (a.calls || 0)).map(t => `
+          <tr style="${t.enabled ? '' : 'opacity:.55'}">
+            <td><code>${t.name}</code>${t.description ? '<div style="font-size:10px;color:var(--text2);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + String(t.description).replace(/"/g, "'") + '">' + String(t.description).slice(0, 70) + '</div>' : ''}</td>
+            <td><strong>${t.calls || 0}</strong></td>
+            <td><span class="tag ${(t.errors || 0) > 0 ? 'tag-red' : 'tag-green'}">${t.errors || 0}</span></td>
+            <td style="font-size:11px;color:var(--text2)">${t.last_used ? ago(t.last_used) : 'never'}</td>
+            <td>
+              <span class="tag ${t.enabled ? 'tag-green' : 'tag-red'}">${t.enabled ? 'On' : 'Off'}</span>
+              <button class="refresh-btn" onclick="toggleTool('${t.name.replace(/'/g, "\\'")}', ${t.enabled ? 0 : 1})" style="padding:2px 6px;font-size:10px;margin-left:4px;">${t.enabled ? 'Disable' : 'Enable'}</button>
+            </td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5" style="text-align:center;color:var(--text2)">No tools available</td></tr>';
+    }
+
+    // Turn a tool on/off — persisted in tool_stats.enabled (SQLite).
+    function toggleTool(tool, enable) {
+      fetch(API + '/api/admin/tools', {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ tool, enabled: !!enable })
+      }).then(r => r.json()).then(res => {
+        if (res.ok) loadMcpTools();
+        else if (res.error && /Unauthorized|ADMIN_TOKEN/i.test(res.error)) alert('' + handleUnauthorized());
+        else alert('' + JSON.stringify(res));
+      }).catch(e => alert('' + e.message));
+    }
+
+    // ═══════════════════════════════════════════════
+    //  SSOT STATUS PAGE
+    // ═══════════════════════════════════════════════
+    async function loadSsotStatus() {
+      const [ssotRes, agentsRes] = await Promise.all([
+        apiFetch('/api/admin/ssot-status'),
+        apiFetch('/api/admin/agents-status')
+      ]);
+
+      // SSOT status
+      if (ssotRes.ssot) {
+        const ssot = ssotRes.ssot;
+        document.getElementById('ssotStatus').innerHTML = ssot.exists
+          ? '<span style="color:var(--green)">Active</span>'
+          : '<span style="color:var(--red)">Missing</span>';
+        document.getElementById('ssotSize').textContent = ssot.size ? (ssot.size / 1024).toFixed(1) + ' KB' : '—';
+        document.getElementById('ssotLines').textContent = ssot.lines || '—';
+
+        document.getElementById('ssotDetails').innerHTML = `
+          <div style="display:grid;gap:12px;font-size:13px">
+            <div><strong>Path:</strong> <code>${ssot.path || '—'}</code></div>
+            <div><strong>Exists:</strong> ${ssot.exists ? 'Yes' : 'No'}</div>
+            <div><strong>Auto-Generate:</strong> ${ssotRes.autoGenerate ? 'Enabled' : 'Disabled'}</div>
+            <div><strong>Scan Directory:</strong> <code>${ssotRes.scanDir || '—'}</code></div>
+            ${ssot.exists ? `
+              <div><strong>Last Modified:</strong> ${ssot.modified ? new Date(ssot.modified).toLocaleString() : '—'}</div>
+              <div><strong>Has Project Name:</strong> ${ssot.hasProjectName ? 'Yes' : 'No'}</div>
+              <div><strong>Has Structure:</strong> ${ssot.hasStructure ? 'Yes' : 'No'}</div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // Agent runtime status
+      if (agentsRes.agents) {
+        document.getElementById('agentRuntimeStatus').innerHTML = agentsRes.agents.map(a => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:var(--bg3);border-radius:var(--radius);margin-bottom:8px">
+            <div>
+              <strong>${a.name || a.id}</strong>
+              <span style="font-size:11px;color:var(--text2);margin-left:8px">${a.role || ''}</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span class="tag ${a.status === 'active' ? 'tag-green' : 'tag-blue'}">${a.status === 'active' ? 'Active' : 'Idle'}</span>
+              <span style="font-size:11px;color:var(--text2)">${a.usage?.count || 0} calls</span>
+              <span class="tag ${(a.usage?.errors || 0) > 0 ? 'tag-red' : 'tag-green'}">${a.usage?.errors || 0} errors</span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  AGENT MANAGER — Full CRUD from SQLite DB
+    // ═══════════════════════════════════════════════
+    let agentManagerData = []; // Cache for filtering
+
+    async function loadAgentManager() {
+      const data = await apiFetch('/api/admin/agents');
+      if (data.error || !data.agents) {
+        document.getElementById('agentManagerList').innerHTML =
+          '<p style="color:var(--red)">Failed to load agents: ' + (data.error || 'Unknown') +
+          '</p><p style="font-size:12px;color:var(--text2)">Make sure ADMIN_TOKEN is set correctly in the header.</p>';
+        return;
+      }
+
+      agentManagerData = data.agents;
+      document.getElementById('mgrTotalAgents').textContent = data.agents.length;
+      document.getElementById('mgrEnabledAgents').textContent = data.agents.filter(a => a.enabled).length;
+      document.getElementById('mgrDisabledAgents').textContent = data.agents.filter(a => !a.enabled).length;
+      document.getElementById('agentMgrBadge').textContent = data.agents.length;
+
+      // Load models for the dropdown
+      if (!agentModelsCache) {
+        const modelsData = await apiFetch('/api/normalize-list');
+        if (!modelsData.error && modelsData.models) {
+          agentModelsCache = modelsData.models;
+        }
+      }
+
+      // Populate new agent model dropdown
+      const newModelSel = document.getElementById('mgrNewModel');
+      if (newModelSel && agentModelsCache) {
+        newModelSel.innerHTML = '<option value="">-- Select Model --</option>';
+        agentModelsCache.forEach(m => {
+          const name = m.model || m.name || m.id;
+          newModelSel.innerHTML += `<option value="${name}">${name} (${m.provider || '?'})</option>`;
+        });
+      }
+
+      renderAgentManagerList(agentManagerData);
+    }
+
+    function renderAgentManagerList(agents) {
+      const colors = {
+        'architecture':'var(--blue)','debugging':'var(--red)','security':'var(--green)',
+        'performance':'var(--orange)','documentation':'var(--purple)','quality':'var(--text)',
+        'general':'var(--blue)','customer-experience':'var(--cyan)','ecommerce-operations':'var(--teal)'
+      };
+
+      document.getElementById('agentManagerList').innerHTML = agents.map(a => {
+        const color = colors[a.role] || 'var(--blue)';
+        const statusTag = a.enabled
+          ? '<span class="tag tag-green">Enabled</span>'
+          : '<span class="tag tag-red">Disabled</span>';
+
+        return `<div class="agent-list-item" style="border-left-color:${color}" data-agent-id="${a.id}" data-agent-name="${(a.name||'').toLowerCase()}" data-agent-role="${(a.role||'').toLowerCase()}">
+          <div class="agent-list-header">
+            <div class="agent-list-info">
+              <div class="agent-list-name">${a.name || a.id}</div>
+              <div class="agent-list-meta">
+                <span class="agent-role-badge" style="background:${color};color:white;padding:2px 8px;border-radius:3px;font-size:11px;">${a.role || 'general'}</span>
+                <span class="agent-id">ID: ${a.id}</span>
+                <span class="agent-priority">Priority: ${a.priority || 'N/A'}</span>
+                <span class="agent-priority">Updated: ${a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '—'}</span>
+              </div>
+              ${a.expertise ? `<div class="agent-expertise" style="font-size:12px;color:var(--text2);margin:4px 0;">${a.expertise}</div>` : ''}
+            </div>
+            <div class="agent-list-status" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              ${statusTag}
+              <button class="refresh-btn" onclick="editAgent('${a.id}')" style="padding:4px 8px;font-size:11px;">Edit</button>
+              <button class="refresh-btn" onclick="toggleAgentEnabled('${a.id}', ${a.enabled ? 0 : 1})" style="padding:4px 8px;font-size:11px;">${a.enabled ? 'Disable' : 'Enable'}</button>
+              <button class="refresh-btn" onclick="deleteAgent('${a.id}')" style="padding:4px 8px;font-size:11px;color:var(--red);border-color:var(--red);">Delete</button>
+            </div>
+          </div>
+          <div class="agent-list-model-section">
+            <div class="agent-current-model" style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span style="font-size:12px;color:var(--text2);">Model:</span>
+              <code style="font-size:12px;">${a.model || 'Not set'}</code>
+              <span style="font-size:11px;color:var(--text2);">→ map:</span>
+              <select onchange="mapAgentModel('${a.id}', this.value)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:2px 6px;border-radius: 0px;font-size:11px;max-width:240px;">
+                <option value="">-- choose model --</option>
+                ${(agentModelsCache || []).map(m => {
+                  const nm = m.model || m.name || m.id;
+                  return `<option value="${nm}"${nm === a.model ? ' selected' : ''}>${nm}${m.providerName || m.provider ? ' (' + (m.providerName || m.provider) + ')' : ''}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div style="font-size:11px;color:var(--text2);max-height:60px;overflow:hidden;text-overflow:ellipsis;">
+              <strong>Persona:</strong> ${(a.persona || '').slice(0, 150)}${(a.persona || '').length > 150 ? '...' : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // Agent↔Model mapping: save model to agents table (runtime, no restart)
+    async function mapAgentModel(agentId, model) {
+      const agent = agentManagerData.find(a => a.id === agentId);
+      if (!agent) return;
+      if (!model) return;
+      try {
+        const r = await apiFetch('/api/admin/agents', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: agentId,
+            name: agent.name,
+            role: agent.role,
+            model: model,
+            expertise: agent.expertise,
+            persona: agent.persona,
+            priority: agent.priority,
+            enabled: agent.enabled ? 1 : 0
+          })
+        });
+        if (r.error) { alert('Map failed: ' + r.error); return; }
+        agent.model = model;
+        alert('' + agentId + ' → ' + model);
+      } catch (e) { alert('Error: ' + e.message); }
+    }
+
+    function filterManagerAgents() {
+      const q = (document.getElementById('mgrSearch')?.value || '').toLowerCase();
+      if (!q) {
+        renderAgentManagerList(agentManagerData);
+        return;
+      }
+      const filtered = agentManagerData.filter(a =>
+        (a.id || '').toLowerCase().includes(q) ||
+        (a.name || '').toLowerCase().includes(q) ||
+        (a.role || '').toLowerCase().includes(q) ||
+        (a.expertise || '').toLowerCase().includes(q)
+      );
+      renderAgentManagerList(filtered);
+    }
+
+    function showNewAgentForm() {
+      document.getElementById('newAgentForm').style.display = 'block';
+      document.getElementById('mgrNewId').focus();
+    }
+
+    function hideNewAgentForm() {
+      document.getElementById('newAgentForm').style.display = 'none';
+      // Clear form
+      ['mgrNewId','mgrNewName','mgrNewExpertise','mgrNewPersona'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+    }
+
+    async function createNewAgent() {
+      const id = document.getElementById('mgrNewId').value.trim();
+      const name = document.getElementById('mgrNewName').value.trim() || id;
+      const role = document.getElementById('mgrNewRole').value;
+      const model = document.getElementById('mgrNewModel').value;
+      const priority = parseInt(asciiDigits(document.getElementById('mgrNewPriority').value) || '50', 10);
+      const expertise = document.getElementById('mgrNewExpertise').value.trim();
+      const persona = document.getElementById('mgrNewPersona').value.trim();
+
+      if (!id) { alert('Agent ID is required'); return; }
+      if (!persona) { alert('Persona is required'); return; }
+
+      const body = { id, name, role, model, priority, expertise, persona, enabled: 1 };
+
+      try {
+        const response = await fetch(API + '/api/admin/agents', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (result.ok) {
+          hideNewAgentForm();
+          loadAgentManager();
+        } else {
+          alert('Failed to create agent: ' + (result.error || 'Unknown error'));
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    async function editAgent(agentId) {
+      const agent = agentManagerData.find(a => a.id === agentId);
+      if (!agent) { alert('Agent not found'); return; }
+
+      // Build edit form as modal
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay show';
+      overlay.id = 'agentEditModal';
+
+      let modelOptions = '<option value="">-- Select Model --</option>';
+      if (agentModelsCache) {
+        agentModelsCache.forEach(m => {
+          const name = m.model || m.name || m.id;
+          const selected = name === agent.model ? ' selected' : '';
+          modelOptions += `<option value="${name}"${selected}>${name} (${m.provider || '?'})</option>`;
+        });
+      }
+
+      overlay.innerHTML = `<div class="modal" style="max-width:650px">
+        <h3>Edit Agent: ${agent.name || agent.id}</h3>
+        <div style="display:grid;gap:12px;margin-top:16px">
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Agent ID</label>
+            <input type="text" value="${agent.id}" disabled style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text2);padding:8px 12px;border-radius:0px;font-size:13px">
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Display Name</label>
+            <input type="text" id="editAgentName" value="${(agent.name || '').replace(/"/g, '&quot;')}" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div>
+              <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Role</label>
+              <input type="text" id="editAgentRole" value="${agent.role || 'general'}" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Priority</label>
+              <input type="text" inputmode="numeric" id="editAgentPriority" value="${agent.priority || 99}" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px;font-family:monospace">
+            </div>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Model</label>
+            <select id="editAgentModel" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">${modelOptions}</select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Expertise</label>
+            <input type="text" id="editAgentExpertise" value="${(agent.expertise || '').replace(/"/g, '&quot;')}" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px">
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">Persona (system prompt)</label>
+            <textarea id="editAgentPersona" rows="6" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:0px;font-size:13px;resize:vertical;font-family:inherit">${(agent.persona || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end">
+            <button class="modal-close" onclick="document.getElementById('agentEditModal').remove()">Cancel</button>
+            <button onclick="saveAgentEdit('${agent.id}')" style="background:var(--green);color:#fff;border:none;padding:8px 20px;border-radius:0px;cursor:pointer;font-weight:600;font-size:13px;">Save Changes</button>
+          </div>
+        </div>
+      </div>`;
+
+      document.body.appendChild(overlay);
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) overlay.remove();
+      });
+    }
+
+    async function saveAgentEdit(agentId) {
+      const body = {
+        id: agentId,
+        name: document.getElementById('editAgentName').value.trim(),
+        role: document.getElementById('editAgentRole').value.trim(),
+        model: document.getElementById('editAgentModel').value,
+        priority: parseInt(asciiDigits(document.getElementById('editAgentPriority').value) || '99', 10),
+        expertise: document.getElementById('editAgentExpertise').value.trim(),
+        persona: document.getElementById('editAgentPersona').value.trim(),
+        enabled: 1
+      };
+
+      try {
+        const response = await fetch(API + '/api/admin/agents', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (result.ok) {
+          document.getElementById('agentEditModal')?.remove();
+          loadAgentManager();
+        } else {
+          alert('Failed: ' + (result.error || 'Unknown'));
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    async function toggleAgentEnabled(agentId, newEnabled) {
+      const agent = agentManagerData.find(a => a.id === agentId);
+      if (!agent) return;
+
+      const body = {
+        id: agentId,
+        name: agent.name,
+        role: agent.role,
+        model: agent.model,
+        expertise: agent.expertise,
+        persona: agent.persona,
+        enabled: newEnabled,
+        priority: agent.priority
+      };
+
+      try {
+        const response = await fetch(API + '/api/admin/agents', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (result.ok) loadAgentManager();
+        else alert('Failed: ' + (result.error || 'Unknown'));
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    async function deleteAgent(agentId) {
+      if (!confirm('Are you sure you want to delete agent "' + agentId + '"? This cannot be undone.')) return;
+
+      try {
+        const response = await fetch(API + '/api/admin/agents/' + encodeURIComponent(agentId), {
+          method: 'DELETE',
+          headers: adminHeaders()
+        });
+        const result = await response.json();
+        if (result.ok) loadAgentManager();
+        else alert('Failed: ' + (result.error || 'Unknown'));
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    //  INIT
+    // ═══════════════════════════════════════════════
+    document.addEventListener('DOMContentLoaded', () => {
+      loadDashboard();
+      refreshChatSessionList();
+      startAgentStatusPoll();
+      initPusher();
+    });
+  </script>
+
+</body>
+</html>
