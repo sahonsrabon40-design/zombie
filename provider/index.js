@@ -17,8 +17,10 @@
 //   4. Each adapter implements its own official dialect; api.js never branches
 //      on provider type.
 //
-// Capabilities (supports_tools / supports_media / supports_stream) are read
-// from the `models` table so adding a model never requires a code change.
+// Capabilities (supports_tools / supports_stream) are read from the
+// `models` table so adding a model never requires a code change.
+// Media is different: it is the "image" service mapping
+// (lib/service-mapping.js), fed by the supports_media evidence at boot.
 
 const openai = require("./openai");
 const groq = require("./groq");
@@ -28,6 +30,7 @@ const opencode = require("./opencode");
 const llamacpp = require("./llamacpp");
 const defaults = require("./defaults");
 const custom = require("./custom");
+const { isModelMapped } = require("../lib/service-mapping");
 const validator = require("./validator");
 const capabilities = require("./capabilities");
 const zclog = require("../lib/zc-log");
@@ -119,6 +122,11 @@ function supports(providerId, modelName, mode) {
 
 // Effective capabilities for one provider/model: declared config first, DB
 // model flags second. No caller should branch on a provider id or hostname.
+// Phase AT: media is the service mapping, not the flag — a model may
+// receive image/audio parts only when it is mapped to the "image"
+// service (lib/service-mapping.js). The supports_media flag is the
+// evidence that feeds the mapping at boot, not a second gate: tools
+// and stream still read their flags directly.
 function capabilitiesFor(cfg, providerId, modelName) {
   const config = cfg && typeof cfg === "object" ? cfg : resolveConfig(cfg);
   const id = providerId || config.id || "";
@@ -127,7 +135,7 @@ function capabilitiesFor(cfg, providerId, modelName) {
   return {
     ...base,
     tools: base.tools && supports(id, model, "tools"),
-    media: base.media && supports(id, model, "media"),
+    media: base.media && isModelMapped(MODELS_DB, "image", id, model),
     stream: base.stream && supports(id, model, "stream"),
   };
 }

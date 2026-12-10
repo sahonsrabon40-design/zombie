@@ -76,9 +76,10 @@ const {
   mergeProviders,
 } = require("./provider/provider-admin/provider-admin");
 const { resolveModel, supportsCapability } = require("./provider/models/model-registry");
+const { isModelMapped, resolveServiceModel, seedServiceGroups } = require("./lib/service-mapping");
 const { checkLeak, stripRealNames } = require("./provider/models/model-mask");
 const { hasLeak, scrubLeak, buildTrustHeaders, HSTS_VALUE } = require("./modules/client-trust/client-trust");
-const { configForId, chat, chatStream, embeddings, capabilities, setDatabase } = require("./provider/index");
+const { configForId, chat, chatStream, embeddings, setDatabase } = require("./provider/index");
 const {
   routeSingle,
   verifySingle,
@@ -755,22 +756,17 @@ async function callModel(agentId, messages, counter, tools, opts) {
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  // Phase AS: the media gate. When the request carries image/audio
-  // parts, only providers whose model row has supports_media = 1 may
-  // serve it — a provider that cannot take media must never receive
-  // one (the provider would strip it and the client would never know
-  // its image was dropped). No media-capable provider -> a clear
-  // media-not-supported failure, not a silent strip.
+  // Phase AT: the media gate. When the request carries image/audio
+  // parts, only providers whose model is mapped to the "image"
+  // service may serve it — the service mapping is the routing truth
+  // (lib/service-mapping.js), fed by the supports_media evidence at
+  // boot. A provider that cannot take media must never receive one
+  // (the provider would strip it and the client would never know its
+  // image was dropped). No mapped model -> a clear media-not-supported
+  // failure, not a silent strip.
   let candidates = resolveAllProviders(rows);
   if (opts && opts.mediaRequired) {
-    candidates = candidates.filter((c) => {
-      try {
-        const row = state.db.prepare("SELECT supports_media FROM models WHERE provider = ? AND name = ?").get(c.provider, resolved.model);
-        return row && row.supports_media === 1;
-      } catch (_) {
-        return false;
-      }
-    });
+    candidates = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
     if (candidates.length === 0) {
       return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
     }
@@ -927,18 +923,12 @@ async function callModelStream(agentId, messages, counter, tools, onToken, opts)
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  // Phase AS: the same media gate as callModel — a streaming call must
-  // not send image/audio parts to a provider that cannot take them.
+  // Phase AT: the same media gate as callModel — a streaming call
+  // must not send image/audio parts to a model that is not mapped to
+  // the "image" service (lib/service-mapping.js).
   let candidates = resolveAllProviders(rows);
   if (opts && opts.mediaRequired) {
-    candidates = candidates.filter((c) => {
-      try {
-        const row = state.db.prepare("SELECT supports_media FROM models WHERE provider = ? AND name = ?").get(c.provider, resolved.model);
-        return row && row.supports_media === 1;
-      } catch (_) {
-        return false;
-      }
-    });
+    candidates = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
     if (candidates.length === 0) {
       return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
     }
@@ -1254,25 +1244,53 @@ function resolveModelRow(realName) {
   }
 }
 
-// Audio capability: a provider whose config declares capabilities.audio
-// (provider/capabilities.js forConfig reads declared + top-level
-// capabilities). No provider declares it today — no adapter implements
-// transcription or speech — so this returns null and the audio routes
-// answer 501. Adding audio means an adapter method + the flag; the
-// routes then need a real multipart/audio proxy, not a stub.
-function findAudioProvider() {
-  if (!state.db) return null;
-  try {
-    const rows = state.db.prepare("SELECT id FROM providers WHERE enabled = 1").all();
-    for (const row of rows) {
-      const cfg = configForId(row.id);
-      const caps = capabilities.forConfig(cfg, row.id);
-      if (caps && caps.audio === true) return row.id;
-    }
-  } catch (_) {
-    /* no audio provider */
+// Phase AT: service lookup for the audio/video routes. The route asks
+// the service mapping (lib/service-mapping.js) which models are mapped
+// to the service, by the service's parameters (the client's model
+// alias, when given) — never a provider id or a capability flag.
+// Returns {ok:true, provider, model} when a model is mapped (the
+// caller then fails closed on the missing adapter — no audio/video
+// adapter exists yet), or {ok:false, status, code, type, message,
+// param} for the OpenAI-shaped error the route sends. A service with
+// no mapped model says so directly: 501 "no model is mapped to the
+// <service> service". There is no fallback to an unmapped model.
+function resolveServiceRoute(service, modelAlias) {
+  const found = resolveServiceModel(state.db, service, { modelAlias: modelAlias || "" });
+  if (found.ok) return { ok: true, provider: found.provider, model: found.model };
+  if (found.reason === "no-service-model") {
+    return { ok: false, status: 501, code: "not_implemented", type: "server_error", message: "no model is mapped to the " + service + " service", param: "model" };
   }
-  return null;
+  if (found.reason === "unknown-model") {
+    return { ok: false, status: 404, code: "model_not_found", type: "invalid_request_error", message: "unknown model: " + (modelAlias || ""), param: "model" };
+  }
+  if (found.reason === "model-not-mapped") {
+    return { ok: false, status: 400, code: "invalid_request_error", type: "invalid_request_error", message: "model " + (modelAlias || "") + " is not mapped to the " + service + " service", param: "model" };
+  }
+  return { ok: false, status: 501, code: "not_implemented", type: "server_error", message: "no model is mapped to the " + service + " service", param: "model" };
+}
+
+// The model alias a client asked for on a service route, from a JSON
+// body ({model}) or from a multipart "model" text field. Empty string
+// when the client asked for no model or the body cannot be read.
+function serviceModelAlias(raw, contentType) {
+  const ct = String(contentType || "");
+  if (ct.indexOf("multipart/form-data") !== -1) {
+    const boundary = parseBoundary(ct);
+    if (!boundary) return "";
+    try {
+      const parsed = parseMultipart(raw, boundary);
+      const m = parsed.fields && parsed.fields.model;
+      return typeof m === "string" ? m.trim() : "";
+    } catch (_) {
+      return "";
+    }
+  }
+  try {
+    const body = JSON.parse(raw.toString("utf8"));
+    return body && typeof body.model === "string" ? body.model.trim() : "";
+  } catch (_) {
+    return "";
+  }
 }
 
 // Phase Z: resolve [CALL:agent-id] markers in one answer (gap #39).
@@ -2466,7 +2484,8 @@ function createHttpHandler() {
             "GET /health", "GET /api/version",
             "GET /v1/models", "GET /api/v0/models", "GET /api/v1/models",
             "POST /v1/chat/completions", "POST /v1/completions", "POST /v1/embeddings",
-            "POST /v1/audio/transcriptions", "POST /v1/audio/speech",
+            "POST /v1/audio/transcriptions", "POST /v1/audio/speech", "POST /v1/video/generations",
+            "GET /api/admin/services", "POST /api/admin/services/:service/models", "DELETE /api/admin/services/:service/models",
             "POST /mcp", "POST /api/chat/upload",
             "POST /v1/mission", "POST /api/mission",
             "POST /api/auth/verify", "POST /api/auth/session", "POST /api/auth/logout",
@@ -2926,25 +2945,65 @@ function createHttpHandler() {
         return;
       }
       if (req.method === "POST" && url.pathname === "/v1/audio/transcriptions") {
-        // Phase AS: no configured provider declares audio capability
-        // and no adapter implements transcription — the route exists
-        // and fails closed instead of faking audio. Enabling it needs
-        // an adapter method + capabilities.audio = true on the provider
-        // (see findAudioProvider); the route then needs a real
-        // multipart/audio proxy, not a stub.
-        if (!findAudioProvider()) {
-          sendOpenaiError(res, 501, "not_implemented", "no configured provider supports audio transcription", "server_error", "model");
+        // Phase AT: the route looks up ONLY the models mapped to the
+        // "audio" service (lib/service-mapping.js), by the service's
+        // parameters (the client's model alias, when given). No mapped
+        // model -> the response says so directly (501). A mapped model
+        // still fails closed here: no adapter implements transcription
+        // yet — the route needs a real multipart/audio proxy, not a
+        // stub. Enabling audio means mapping a model to the service
+        // (admin route) + an adapter method; no code change in the
+        // route itself.
+        let raw;
+        try {
+          raw = await readRawBodyBuffer(req);
+        } catch (e) {
+          sendJson(res, 400, { error: e && e.message === "body-too-large" ? "body-too-large" : "read-failed" });
+          return;
+        }
+        const looked = resolveServiceRoute("audio", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok) {
+          sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
           return;
         }
         sendOpenaiError(res, 501, "not_implemented", "audio transcription is not implemented for this provider", "server_error", "model");
         return;
       }
       if (req.method === "POST" && url.pathname === "/v1/audio/speech") {
-        if (!findAudioProvider()) {
-          sendOpenaiError(res, 501, "not_implemented", "no configured provider supports audio speech", "server_error", "model");
+        let raw;
+        try {
+          raw = await readRawBodyBuffer(req);
+        } catch (e) {
+          sendJson(res, 400, { error: e && e.message === "body-too-large" ? "body-too-large" : "read-failed" });
+          return;
+        }
+        const looked = resolveServiceRoute("audio", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok) {
+          sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
           return;
         }
         sendOpenaiError(res, 501, "not_implemented", "audio speech is not implemented for this provider", "server_error", "model");
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/video/generations") {
+        // Phase AT: the video service exists in the mapping + DB with
+        // zero models mapped and no video adapter — any video request
+        // fails closed with a clear message naming the service. A
+        // future video model is mapped through the admin route; the
+        // route itself needs no code change to find it.
+        let raw;
+        try {
+          raw = await readRawBodyBuffer(req);
+        } catch (e) {
+          sendJson(res, 400, { error: e && e.message === "body-too-large" ? "body-too-large" : "read-failed" });
+          return;
+        }
+        const looked = resolveServiceRoute("video", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok) {
+          sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
+          return;
+        }
+        sendOpenaiError(res, 501, "not_implemented", "video generation is not implemented for this provider", "server_error", "model");
         return;
       }
       if (url.pathname === "/mcp") {
@@ -4342,6 +4401,17 @@ async function main() {
     return "models=" + result.modelsSeeded + " stale=" + result.staleModelsDeleted +
       " agents=" + result.agentsSeeded +
       " rules=" + result.rulesSeeded + " served=" + state.served.length;
+  });
+
+  bootStep("services", () => {
+    // Phase AT: service groups (audio / video / image) are seeded from
+    // lib/service-mapping.js — the single source of truth for which
+    // models serve which non-chat service. The seed inserts missing
+    // services and re-feeds seed mappings from evidence (image:
+    // supports_media = 1); it never overwrites an admin's mapping.
+    // Runs after "seed" because the evidence lives in the models table.
+    const result = seedServiceGroups(state.db);
+    return "seeded mappings added=" + result.added + " removed=" + result.removed;
   });
 
   bootStep("agents-repair", () => {

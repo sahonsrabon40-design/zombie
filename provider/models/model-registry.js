@@ -2,6 +2,8 @@
 // or model names; the caller supplies the served list and the DB handle.
 "use strict";
 
+const { isModelMapped } = require("../../lib/service-mapping");
+
 function resolveModel({ served, preferred, envModel }) {
   const live = new Set(Array.isArray(served) ? served.filter(Boolean) : []);
   const want = String(preferred || "").trim();
@@ -44,9 +46,13 @@ function supportsCapability({ db, providerId, modelName, mode }) {
 
 function capabilitiesFor({ base, db, providerId, modelName }) {
   const b = base && typeof base === "object" ? base : {};
+  // Phase AT: media is the service mapping — a model may receive
+  // image/audio parts only when it is mapped to the "image" service
+  // (lib/service-mapping.js). The supports_media flag feeds that
+  // mapping at boot; it is not a second gate here.
   return {
     tools: b.tools !== false && supportsCapability({ db, providerId, modelName, mode: "tools" }),
-    media: b.media === true && supportsCapability({ db, providerId, modelName, mode: "media" }),
+    media: b.media === true && isModelMapped(db, "image", providerId, modelName),
     stream: b.stream !== false && supportsCapability({ db, providerId, modelName, mode: "stream" }),
   };
 }

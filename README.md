@@ -1,50 +1,54 @@
 # ZombieCoder — Mission Barisal
 
-শূন্য-নির্ভরতা (zero-dependency) Node.js গেটওয়ে — এজেন্ট, MCP টুল আর
-OpenAI-সামঞ্জস্য ক্লায়েন্টদের জন্য। একটা প্রসেস OpenAI চ্যাট API (`/v1`),
-মিশন (`/v1/mission`), WebSocket আর (ঐচ্ছিক) Unix সকেট পরিবেশন করে।
-প্রোভাইডার-নিরপেক্ষ: মডেল একটা কম্পোনেন্ট — প্রমাণ + যাচাই-ই কর্তৃপক্ষ,
-মডেল নয়।
+A zero-dependency Node.js gateway for agents, MCP tools, and
+OpenAI-compatible clients. One process serves the OpenAI chat API
+(`/v1`), missions (`/v1/mission`), WebSocket, and (optionally) a Unix
+socket. Provider-neutral: the model is a component — evidence +
+verification are the authority, not the model.
 
-এই ফাইলের প্রতিটা দাবি হয় রেপোর কোনো কমান্ড দিয়ে যাচাই করা, নয়তো
-`UNVERIFIED` লেখা। যাচাই হয়নি — এমন ধাপকে কাজ করে বলে দেখানো হয়নি।
-
----
-
-## দরকার যা যা
-
-- **Node.js 24 বা তার নতুন** — `node:sqlite` বিল্ট-ইন, কোনো npm
-  ডিপেন্ডেন্সি ইনস্টল করতে হয় না। যাচাই: `node -v`।
-- Linux x86_64 (এই ফাইলের যাচাই এই হোস্টেই করা)।
-- `git`, `curl`।
-- মডেলের জন্য একটা OpenAI-সামঞ্জস্য `/v1` এন্ডপয়েন্ট — যেমন llama.cpp
-  (`llama-server`), অথবা Ollama (`localhost:11434`)।
-- TLS এজের জন্য ঐচ্ছিক: Caddy (নিচে দেখো — ইনস্টল ধাপ UNVERIFIED)।
+Every claim in this file is either verified with a command from this
+repo or marked `UNVERIFIED`. A step that has not been verified is
+never presented as working.
 
 ---
 
-## এক ক্লিকে ডাউনলোড
+## Requirements
+
+- **Node.js 24 or newer** — `node:sqlite` is built in; no npm
+  dependencies to install. Verify with `node -v`.
+- Linux x86_64 (verification in this file was done on this host).
+- `git`, `curl`.
+- An OpenAI-compatible `/v1` endpoint for the model — for example
+  llama.cpp (`llama-server`), or Ollama (`localhost:11434`).
+- Optional, for the TLS edge: Caddy (see below — install steps
+  UNVERIFIED).
+
+---
+
+## Download
 
 ```bash
 git clone https://github.com/sahonsrabon40-design/zombie.git
 cd zombie
 ```
 
-এরপর এই ফাইলের ধাপগুলো একে একে চালাও — ডাউনলোডের পর আর কোনো
-ডাউনলোড লাগে না, `npm install` লাগে না।
+Then follow the steps in this file in order — after the download,
+nothing else needs downloading, and no `npm install` is needed.
 
 ---
 
-## প্রক্সি ইনস্টল — Caddy ("KD proxy" = Caddy)
+## Proxy install — Caddy ("KD proxy" = Caddy)
 
-গেটওয়ে নিজে শুধু loopback HTTP চালায় (ডিফল্ট `127.0.0.1:5050`)।
-TLS বাইরের এজে শেষ হয় — Caddy-তে। রেপোতে তৈরি টেমপ্লেট আছে:
+The gateway itself serves plain loopback HTTP only (default
+`127.0.0.1:5050`). TLS terminates at the edge, in Caddy. The repo
+ships a ready template:
 
 ```bash
 cat deploy/Caddyfile.template
 ```
 
-ন্যূনতম কাজের Caddyfile (টেমপ্লেট থেকেই — `{$...}` Caddy নিজে env থেকে পড়ে):
+Minimal working Caddyfile (from the template — `{$...}` is read by
+Caddy itself from the environment):
 
 ```caddyfile
 {
@@ -66,15 +70,17 @@ https://{$MAIN_HOST} {
 }
 ```
 
-মানে: `/admin*` আর `/api/admin*` এজেই 404 পায় — কখনো API-তে যায় না।
-বাকি সব গেটওয়েতে প্রক্সি হয়। `TLS_MODE=internal` মানে Caddy-র লোকাল
-CA (অফলাইন self-signed loopback)।
+Meaning: `/admin*` and `/api/admin*` get a 404 at the edge — they
+never reach the API. Everything else is proxied to the gateway.
+`TLS_MODE=internal` means Caddy's local CA (offline, self-signed
+loopback).
 
 ```bash
-# UNVERIFIED — এই যাচাই-হোস্টে Caddy ইনস্টল নেই, তাই ইনস্টল/validate
-# চালানো হয়নি। Caddy-র অফিসিয়াল নির্দেশে ইনস্টল করো, তারপর
-# (`.env` শেল থেকে সোর্স করবে না — `.env.example`-এর `<...>`
-# প্লেসহোল্ডার bash-এ ভাঙে; গেটওয়ে নিজে `.env` পড়ে):
+# UNVERIFIED — this verification host has no Caddy installed, so
+# install/validate were never run. Install by Caddy's official
+# instructions, then (do NOT source `.env` from the shell — the
+# `<...>` placeholders in `.env.example` break bash; the gateway
+# reads `.env` itself):
 CADDY_HTTP_PORT=80 CADDY_HTTPS_PORT=443 MAIN_HOST=127.0.0.1 PORT=5050 \
   caddy validate --config deploy/Caddyfile.template
 CADDY_HTTP_PORT=80 CADDY_HTTPS_PORT=443 MAIN_HOST=127.0.0.1 PORT=5050 \
@@ -83,76 +89,133 @@ CADDY_HTTP_PORT=80 CADDY_HTTPS_PORT=443 MAIN_HOST=127.0.0.1 PORT=5050 \
 
 ---
 
-## কনফিগার করা
+## Configuration
 
 ```bash
 cp .env.example .env
 nano .env
 ```
 
-`.env` কখনো কমিট করবে না (`.gitignore`-এ আছে)। আর `.env` শেল থেকে
-সোর্স করবে না (`set -a; . ./.env`) — `.env.example`-এর `<...>`
-প্লেসহোল্ডার (যেমন `OPENCODE_API_KEY=<YOUR_OPENCODE_API_KEY>`) bash-এ
-সিনট্যাক্স এরর দেয়; গেটওয়ে নিজে `.env` পড়ে (বুট ধাপ "env")। যে
-সেটিংগুলো আসলেই বদলাতে হয়:
+Never commit `.env` (it is in `.gitignore`). And never source
+`.env` from the shell (`set -a; . ./.env`) — the `<...>`
+placeholders in `.env.example` (for example
+`OPENCODE_API_KEY=<YOUR_OPENCODE_API_KEY>`) are a bash syntax
+error; the gateway reads `.env` itself (boot step "env"). The
+settings that actually need changing:
 
-| সেটিং | মানে | বদলাতে হবে? |
+| Setting | Meaning | Change it? |
 |---|---|---|
-| `PORT` | গেটওয়ের পোর্ট — **env-এর পোর্টই একমাত্র পোর্ট** | ডিফল্ট `5050`; বদলালে এখানেই বদলাবে |
-| `BIND_HOST` | বাইন্ড ঠিকানা | ডিফল্ট `127.0.0.1` (loopback); ইন্টারনেটে খুলবে না |
-| `CUSTOM_PROVIDER_1_ENABLED` | llama.cpp এন্ডপয়েন্ট চালু করবে কিনা | `true` বসাতে হবে |
-| `CUSTOM_PROVIDER_1_URL` | llama.cpp-র `/v1` URL (শেষে `/v1` থাকতেই হবে) | হ্যাঁ — যেমন `https://gpu.zombiecoder.my.id/v1` |
-| `CUSTOM_PROVIDER_1_KEY` | ওই এন্ডপয়েন্টের চাবি | হ্যাঁ — তুমি নিজে বসাবে, কখনো রেপোতে নয় |
-| `CUSTOM_PROVIDER_1_MODELS` | মডেলের নাম, কমা দিয়ে (আসল নাম — সার্ভার-সাইডেই থাকে) | হ্যাঁ |
-| `CUSTOM_PROVIDER_1_PRIORITY` | প্রোভাইডার প্রায়োরিটি (ছোট সংখ্যা আগে) | ঐচ্ছিক |
-| `ZC_MODEL` | ডেপ্লয়মেন্ট মডেল override | ঐচ্ছিক — `.env.example`-এ নেই, কোডে পড়া হয় |
+| `PORT` | Gateway port — **the port in env is the only port** | Default `5050`; change it here if you must |
+| `BIND_HOST` | Bind address | Default `127.0.0.1` (loopback); never open to the internet |
+| `CUSTOM_PROVIDER_1_ENABLED` | Whether the llama.cpp endpoint is on | Set to `true` |
+| `CUSTOM_PROVIDER_1_URL` | The llama.cpp `/v1` URL (must end in `/v1`) | Yes — for example `https://gpu.zombiecoder.my.id/v1` |
+| `CUSTOM_PROVIDER_1_KEY` | The key for that endpoint | Yes — set it yourself, never in the repo |
+| `CUSTOM_PROVIDER_1_MODELS` | Model names, comma-separated (real names — server-side only) | Yes |
+| `CUSTOM_PROVIDER_1_PRIORITY` | Provider priority (smaller number first) | Optional |
+| `ZC_MODEL` | Deployment model override | Optional — not in `.env.example`, read by the code |
 
-বাকি সব — Ollama, Groq, Gemini, OpenCode, MCP, লক, ক্যাশ —
-ডিফল্টেই চলে; চাবি ছাড়া সেই প্রোভাইডার বন্ধ থাকে, সার্ভার থামে না।
+Everything else — Ollama, Groq, Gemini, OpenCode, MCP, locks,
+cache — runs on defaults; a provider without a key stays off and
+the server keeps running.
 
 ---
 
-## ডাটাবেজ সিড — একটাই DB, একটাই সিড
+## Database seed — one DB, one seed
 
-প্রথম বুটে `start.js` দেখে DB ফাইল নেই, তখন নিজে `DB_BOOTSTRAP=1`
-বসিয়ে `data/models.db` তৈরি করে আর সিড করে। হাতে কিছু করতে হয় না।
+On first boot, `start.js` sees there is no DB file, sets
+`DB_BOOTSTRAP=1` itself, and creates and seeds `data/models.db`.
+Nothing needs doing by hand.
 
-- সিডের উৎস দুইটা: **ENV** (প্রোভাইডার + মডেল) আর **এজেন্ট ফাইল**
-  (`agent/*.js` + `lib/foundation/personas/*.json` — ৯ পারসোনা)।
-- বুটস্ট্র্যাপ ENV পড়ে DB-তে স্টোর করে — এনভায়রনমেন্টে স্টোর করে না।
-- **DB-ই রানটাইমের সত্য, ফাইল শুধু সিড।** বুট শুধু ভাঙা জিনিস
-  মেরামত করে (persona==expertise); অ্যাডমিনের মডেল/প্রায়োরিটি/
-  পারসোনা কখনো মুছে লেখে না। অ্যাডমিনের লেখা DB-তে যায়।
+- The seed has two sources: **ENV** (providers + models) and
+  **agent files** (`agent/*.js` +
+  `lib/foundation/personas/*.json` — 9 personas).
+- Bootstrap reads ENV and stores it in the DB — it does not store
+  it in the environment.
+- **The DB is the runtime truth; files are seed only.** Boot
+  repairs only what is broken (persona==expertise); it never
+  overwrites an admin's model/priority/persona. Admin writes go
+  to the DB.
 
-যাচাই (সার্ভার চলার পর):
+Verify (after the server is running):
 
 ```bash
 node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("data/models.db",{readOnly:true});console.log("agents:",db.prepare("SELECT COUNT(*) AS n FROM agents").get().n);console.log(db.prepare("SELECT id,alias FROM agents").all())'
 ```
 
-আশা করা আউটপুট: `agents: 9` — আর `alias` কলামে শুধু alias
-(যেমন `code-arch`)। খেয়াল করো: DB-র `model` কলামে আসল মডেল নাম
-থাকে — সেটা সার্ভার-সাইডের সত্য, ক্লায়েন্টের চোখে পড়ে না; ক্লায়েন্ট
-শুধু `alias` দেখে (প্রমাণ: নিচে `/v1/models` চেক)।
+Expected output: `agents: 9` — and the `alias` column shows only
+aliases (for example `code-arch`). Note: the DB's `model` column
+holds the real model name — that is server-side truth, never seen
+by a client; clients see only the `alias` (proof: the `/v1/models`
+check below).
 
 ---
 
-## মডেল, এজেন্ট, পারসোনা
+## Service groups — audio, video, image
 
-### মডেল
+Capabilities are not decided by a flag in route code. They live in
+one place — `lib/service-mapping.js` — seeded into the DB at boot
+(tables `service_groups` + `service_models`), and routes read the
+DB only. Three services exist:
 
-- মডেল আসে ENV থেকে (`CUSTOM_PROVIDER_<N>_MODELS` বা অন্য প্রোভাইডারের
-  `_MODELS`), বুটে DB-র `models` টেবিলে সিড হয়।
-- ক্লায়েন্ট শুধু **alias** দেখে — যেমন `code-arch`। আসল মডেল নাম
-  (`modelReal`) সার্ভার-সাইডেই থাকে; রেসপন্স, লগ, এরর, স্ট্রিমিং —
-  কোথাও বাইরে যায় না। `/v1/models` শুধু alias-এর তালিকা দেয়, আর
-  বন্ধ প্রোভাইডারের মডেল দেয় না।
-- মডেল না পেলে গেটওয়ে চুপচাপ অন্য মডেল ধরে না — সরাসরি ব্যর্থ হয়
-  (fail-closed)।
+| Service | What it is | Models mapped at boot |
+|---|---|---|
+| `audio` | Audio in, text out (transcription) and text in, audio out (speech) | none — an admin maps a model explicitly |
+| `video` | Video generation | none — no video processing exists |
+| `image` | Image input in chat (`image_url`) | models with `supports_media = 1` (the flag is the evidence that feeds the mapping, not the gate) |
 
-### এজেন্ট (৯টা)
+Rules that hold by construction:
 
-| ID | ডোমেইন | Alias (ক্লায়েন্ট যা দেখে) |
+- A route that processes audio looks up **only** the models mapped
+  to the `audio` service, by the service's parameters. If none is
+  mapped, the response says so directly — `501 not_implemented`,
+  "no model is mapped to the audio service". Never a silent
+  fallback to another model, never a fake success.
+- Adding a model and mapping it to a service (seed file or admin
+  route) makes the route find it with no code change — the
+  future-model rule, proven by `tests/test-phase-at.js` (42/42).
+- Video has zero models mapped and no invented processing: every
+  video request fails closed with a clear message.
+
+Admin routes (admin-only):
+
+```bash
+# List all services and their mappings
+curl -s http://127.0.0.1:5050/api/admin/services -H "x-api-key: $ADMIN_KEY"
+
+# Map a model to a service
+curl -s -X POST http://127.0.0.1:5050/api/admin/services/audio/models \
+  -H "x-api-key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"provider":"custom_1","model":"<real-model-name>"}'
+
+# Unmap it again
+curl -s -X DELETE http://127.0.0.1:5050/api/admin/services/audio/models \
+  -H "x-api-key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"provider":"custom_1","model":"<real-model-name>"}'
+```
+
+Admin mappings are stored in the DB with source `admin` and are
+never removed by boot sync; seed mappings (source `seed`) are
+reconciled from the evidence each boot.
+
+---
+
+## Models, agents, personas
+
+### Models
+
+- Models come from ENV (`CUSTOM_PROVIDER_<N>_MODELS` or another
+  provider's `_MODELS`) and are seeded into the DB `models` table
+  at boot.
+- Clients see only an **alias** — for example `code-arch`. The real
+  model name (`modelReal`) stays server-side; it never leaves in a
+  response, log, error, or stream. `/v1/models` lists aliases only,
+  and never lists a disabled provider's models.
+- If a model is not found, the gateway does not silently pick
+  another one — it fails directly (fail-closed).
+
+### Agents (9)
+
+| ID | Domain | Alias (what the client sees) |
 |---|---|---|
 | `code-guru` | architecture | `code-arch` |
 | `bug-hunter` | debugging | `debug-reasoning` |
@@ -164,120 +227,130 @@ node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("
 | `customer-experience-specialist` | customer-experience | `cx-care` |
 | `ecommerce-operations-analyst` | ecommerce-operations | `ecom-ops` |
 
-### পারসোনা
+### Personas
 
-- পারসোনা ডোমেইন-ভিত্তিক (`lib/foundation/personas/*.json` — domain,
-  triggers, forbidden, modelId=alias, modelReal=আসল নাম)।
-- চ্যাট DB পারসোনা ব্যবহার করে; DB রো মুছলে ফাইল পারসোনায় ফিরে যায়;
-  DB রো থাকলে ফাইল নয়, DB-ই জেতে।
-- অ্যাডমিন পারসোনা/মডেল বদলাতে পারে (`POST /api/admin/agents` —
-  admin-only) — পরের চ্যাট থেকেই কাজ করে, রিস্টার্ট লাগে না।
+- Personas are domain-based (`lib/foundation/personas/*.json` —
+  domain, triggers, forbidden, modelId=alias, modelReal=real name).
+- Chat uses the DB persona; if the DB row is deleted it falls back
+  to the file persona; if the DB row exists, the DB wins, not the
+  file.
+- An admin can change a persona/model (`POST /api/admin/agents` —
+  admin-only) — it takes effect from the next chat, no restart
+  needed.
 
 ---
 
-## চালু করা
+## Starting
 
 ```bash
 node start.js --start-all -s
 ```
 
-`start.js` প্রতিবার `dist/` আবার বানায় (`package.json`-সহ) আর সেখান
-থেকে সার্ভার চালায়। `api.js` বুট ধাপেই `.env` নিজে পড়ে — শেল থেকে
-export করতে হয় না। সার্ভার `http://127.0.0.1:5050`-এ ওঠে। সরাসরি
-বিকল্প (dist ছাড়া, একই বুট):
+`start.js` rebuilds `dist/` every time (including `package.json`)
+and runs the server from there. `api.js` reads `.env` itself at
+boot — nothing needs exporting from the shell. The server comes up
+at `http://127.0.0.1:5050`. Direct alternative (no dist, same boot):
 
 ```bash
 node api.js
 ```
 
-প্রথম বুটে লগে একবার অ্যাডমিন চাবি ছাপা হয় — **সেভ করে রাখো, আর
-দেখাবে না**:
+On first boot the log prints the admin key once — **save it, it
+will not be shown again**:
 
 ```text
 [BOOT] auth        admin user created — SAVE THIS KEY, it is shown once:
 [BOOT] auth        ADMIN_API_KEY=zc_<64 hex>
 ```
 
-এই চাবিই `x-api-key` হেডারে যায় (অ্যাডমিন কলগুলোতে)। নতুন ইউজার
-বানাতে: `POST /api/admin/users` (admin-only)।
+That key goes in the `x-api-key` header (for admin calls). To
+create a new user: `POST /api/admin/users` (admin-only).
 
 ---
 
-## হেলথ চেক
+## Health check
 
 ```bash
 curl -s http://127.0.0.1:5050/health
 ```
 
-আশা করা আউটপুট (`/health` আর `/` — এই দুটো রুটই পাবলিক, চাবি লাগে না):
+Expected output (`/health` and `/` — the only two public routes,
+no key needed):
 
 ```json
 {"ok":true,"version":"3.2.1","port":5050,"servedModels":6,"agents":9,"providers":{}}
 ```
 
-`servedModels` = সিড হওয়া মডেলের সংখ্যা (এখানে ৬ — `CUSTOM_PROVIDER_1_MODELS`-এর
-৬টা; প্রোভাইডার অনুযায়ী বদলায়), `agents` = ৯। বাকি সব রুটে চাবি
-লাগে — চাবি ছাড়া ৪০১।
+`servedModels` = the number of seeded models (here 6 — the 6 in
+`CUSTOM_PROVIDER_1_MODELS`; it varies by provider), `agents` = 9.
+Every other route needs a key — without one, 401.
 
-ট্রাস্ট হেডারও যাচাই করো (প্রতিটা রেসপন্সে থাকে, মালিকের নাম থাকে না):
+Also verify the trust headers (present on every response, no
+owner name in them):
 
 ```bash
 curl -s -D - http://127.0.0.1:5050/health -o /dev/null
 ```
 
-দেখবে: `x-zombiecoder-version`, `x-zombiecoder-server: ZombieCoder`,
+You will see: `x-zombiecoder-version`,
+`x-zombiecoder-server: ZombieCoder`,
 `x-content-type-options: nosniff`,
-`strict-transport-security: max-age=31536000; includeSubDomains`।
+`strict-transport-security: max-age=31536000; includeSubDomains`.
 
 ---
 
-## TLS হ্যান্ডশেক যাচাই
+## TLS handshake check
 
-গেটওয়ে নিজে plain HTTP (loopback)। TLS শেষ হয় Caddy এজে
-(`tls internal` — Caddy-র লোকাল CA)। Caddy চালু থাকলে:
+The gateway itself is plain HTTP (loopback). TLS ends at the Caddy
+edge (`tls internal` — Caddy's local CA). With Caddy running:
 
 ```bash
-# UNVERIFIED — এই যাচাই-হোস্টে Caddy ইনস্টল নেই, তাই চালানো হয়নি।
+# UNVERIFIED — this verification host has no Caddy installed, so
+# this was never run.
 curl -s https://localhost/health
 openssl s_client -connect localhost:443 -servername localhost </dev/null 2>/dev/null | grep "Verify return code"
 ```
 
-আশা করা ফল: `curl` 200 দেয়, `Verify return code: 0 (ok)`।
-Caddy-র লোকাল root CA সিস্টেমে trust করা থাকলে `-k` ছাড়াই চলে;
-না থাকলে `curl` সার্টিফিকেট এরর দেবে — সেটা গেটওয়ের দোষ নয়,
-CA trust-এর ব্যাপার।
+Expected result: `curl` returns 200, `Verify return code: 0 (ok)`.
+If Caddy's local root CA is trusted by the system it works without
+`-k`; if not, `curl` gives a certificate error — that is a CA-trust
+matter, not a gateway fault.
 
 ---
 
-## MCP — সত্যিটা
+## MCP — the honest state
 
-সৎভাবে বলি: এই গেটওয়ে **আজ HTTP `/mcp` JSON-RPC সার্ভার দেয় না**
-(ওই রুট নেই — `POST /mcp` 404 দেয়), আর **MCP-over-UDS এখনো ওয়্যার
-হয়নি** (UDS ডিফল্ট বন্ধ; চালু করলেও প্রতিটা লাইনে JSON-RPC এরর
-`-32601 "mcp-over-uds-not-enabled"` ফেরে)।
+- **HTTP `/mcp` is live.** `POST /mcp` is a gateway-native
+  MCP-over-HTTP endpoint (Streamable HTTP, JSON form) — the URL
+  advertised by `GET /api/config/mcp` now actually serves. It
+  negotiates and initializes (`modules/mcp-protocol.js`) and runs
+  `tools/call` through the same safe tool path as WS MCP.
+  `GET /mcp` answers 405 (no SSE form).
+- **MCP-over-UDS is not wired.** UDS is off by default; even when
+  enabled, every line returns JSON-RPC error `-32601
+  "mcp-over-uds-not-enabled"`.
+- The `.missionbarisal/mcp-config.json` created at boot advertises
+  a UDS socket and `http://localhost:5157` — but neither serves
+  anything by default (nothing listens on 5157). That is an open
+  decision (bind UDS, or remove it from the generated config) — so
+  the editor connect flow is **UNVERIFIED**.
 
-বুটে তৈরি `.missionbarisal/mcp-config.json` UDS সকেট আর
-`http://localhost:5157` দেখায় — কিন্তু ওই দুটোর কোনোটাই ডিফল্টে
-কিছু পরিবেশন করে না (5157-এ কিছু শোনে না)। এটা খোলা সিদ্ধান্ত
-(UDS বাঁধবে, নাকি কনফিগ থেকে সরাবে) — এডিটর কানেক্ট ফ্লো তাই
-**UNVERIFIED**। একই অসংগতি `GET /api/config/mcp`-এও আছে: ওর
-`transport.url` `https://127.0.0.1/mcp` দেখায়, অথচ ওই রুট নেই —
-কোডের বাগ, ঠিক করা বাকি।
+### What actually works — WebSocket MCP
 
-### যা আসলেই কাজ করে — WebSocket MCP
+WS upgrade on `/` or `/ws`, auth first (the `x-api-key` header in
+the upgrade request itself; without a key, 401). Messages are JSON
+text frames: `{type:"mcp", id, tool, args}` →
+`{type:"mcp_result", id, content}`. `chat` messages also work
+(`delta` frames + `response_done`).
 
-WS আপগ্রেড `/` বা `/ws`-এ, auth আগে (আপগ্রেড রিকোয়েস্টেই `x-api-key`
-হেডার; চাবি ছাড়া 401)। মেসেজ JSON টেক্সট ফ্রেম:
-`{type:"mcp", id, tool, args}` → `{type:"mcp_result", id, content}`।
-`chat` মেসেজও চলে (`delta` ফ্রেম + `response_done`)।
-
-কাজের উদাহরণ (Node — zero-dependency, `node:net` + `node:crypto`):
+Working example (Node — zero-dependency, `node:net` +
+`node:crypto`):
 
 ```bash
 cat > /tmp/ws-mcp.js <<'EOF'
 const net = require("node:net");
 const crypto = require("node:crypto");
-const KEY = process.env.ADMIN_KEY; // বুট লগের অ্যাডমিন চাবি
+const KEY = process.env.ADMIN_KEY; // the admin key from the boot log
 const key = crypto.randomBytes(16).toString("base64");
 const sock = net.connect(5050, "127.0.0.1", () => {
   sock.write(
@@ -313,18 +386,18 @@ EOF
 ADMIN_KEY='zc_...' node /tmp/ws-mcp.js
 ```
 
-### গেটওয়ে MCP ক্লায়েন্ট হিসেবে (এক্সটার্নাল সার্ভার)
+### Gateway as an MCP client (external servers)
 
-গেটওয়ে নিজে এক্সটার্নাল MCP সার্ভারের ক্লায়েন্ট হতে পারে:
+The gateway can itself be a client of external MCP servers:
 
 ```bash
-# তালিকা (যেকোনো অথেনটিকেটেড ইউজার; অ্যাডমিন পুরো শেপ পায়)
+# List (any authenticated user; admins get the full shape)
 curl -s http://127.0.0.1:5050/api/mcp-clients -H "x-api-key: $ADMIN_KEY"
 
-# লাইভ MCP কনফিগ (admin-only)
+# Live MCP config (admin-only)
 curl -s http://127.0.0.1:5050/api/config/mcp -H "x-api-key: $ADMIN_KEY"
 
-# রিমোট সার্ভার যোগ করা (admin-only; URL-এ SSRF গার্ড আছে)
+# Add a remote server (admin-only; SSRF guard on the URL)
 curl -s -X POST http://127.0.0.1:5050/api/mcp-remote/add \
   -H "x-api-key: $ADMIN_KEY" -H "Content-Type: application/json" \
   -d '{"url":"https://example.com/mcp","name":"example"}'
@@ -332,15 +405,15 @@ curl -s -X POST http://127.0.0.1:5050/api/mcp-remote/add \
 
 ---
 
-## টার্মিনাল কমান্ড — সিস্টেম চেক করা
+## Terminal commands — checking the system
 
-চাবি শেলে বসিয়ে নাও (বুট লগের অ্যাডমিন চাবি):
+Put the key in the shell (the admin key from the boot log):
 
 ```bash
 ADMIN_KEY='zc_...'
 ```
 
-### চ্যাট — non-streaming
+### Chat — non-streaming
 
 ```bash
 curl -s http://127.0.0.1:5050/v1/chat/completions \
@@ -348,32 +421,39 @@ curl -s http://127.0.0.1:5050/v1/chat/completions \
   -d '{"agentId":"code-guru","messages":[{"role":"user","content":"Say hello"}]}'
 ```
 
-- `agentId` ঐচ্ছিক — না দিলে কিওয়ার্ড রাউটিং হয় (যেমন "architecture"
-  লিখলে `code-guru`)।
-- `model` ফিল্ড ক্লায়েন্ট দিলে গেটওয়ে alias ধরে resolve করে —
-  রাউটিং কিওয়ার্ড/agentId দিয়ে হয় যখন `model` দেওয়া হয় না।
-  অজানা alias বা আসল নাম দিলে ৪০৪ `model_not_found` — চুপচাপ
-  অন্য মডেল বসানো হয় না। রেসপন্সের `model` ফিল্ডে alias থাকে
-  (যেমন `code-arch`), আসল নাম কখনো নয়।
-- রেসপন্সে থাকে: `id`, `object: "chat.completion"`, `created`
-  (unix সেকেন্ড), `model` (alias), `choices[0].message.content`,
-  `usage` (prompt/completion/total — প্রোভাইডার জানালে তার সংখ্যা,
-  না জানালে গেটওয়ের সৎ অনুমান), `agentId`, `domain`, `verification`
-  (এক-এজেন্ট যাচাই), `callsUsed`; টুল চললে `choices[0].message.tool_calls`
-  (OpenAI আকৃতি — আসলে চলা টুলের নাম/args/call id)।
-- **OpenAI থেকে পার্থক্য (সৎভাবে):** `temperature`/`top_p`/`max_tokens`
-  এখন SSOT বাউন্ডে যাচাই হয়ে প্রোভাইডারে যায় (সীমার বাইরে ৪০০,
-  চুপচাপ clamp নয়); ক্লায়েন্টের `system` মেসেজ এখনো ব্যবহার হয়
-  না (গেটওয়ে নিজের সিস্টেম প্রম্পট বানায় — persona + identity +
-  context pack; ক্লায়েন্টের system কখনো persona ওভাররাইড করে না);
-  এরর এখন OpenAI আকৃতি `{error:{message,type,param,code}}`;
-  `/v1/completions` (legacy) + `/v1/embeddings` আছে; `/v1/audio/*`
-  রুট আছে কিন্তু ৫০১ fail-closed — কোনো অডিও-সক্ষম প্রোভাইডার
-  বা অ্যাডাপ্টার এই ডিপ্লয়মেন্টে নেই; `POST /mcp` আছে
-  (গেটওয়ে-নেটিভ MCP-over-HTTP); `POST /api/chat/upload` আছে
-  (multipart ফাইল আপলোড, চ্যাটে attachment হিসেবে)।
+- `agentId` is optional — without it, keyword routing applies
+  (for example writing "architecture" routes to `code-guru`).
+- If the client sends a `model` field, the gateway resolves it as
+  an alias — routing uses keyword/agentId when no `model` is
+  given. An unknown alias or a real name gives 404
+  `model_not_found` — no other model is silently substituted. The
+  response's `model` field holds the alias (for example
+  `code-arch`), never the real name.
+- The response holds: `id`, `object: "chat.completion"`,
+  `created` (unix seconds), `model` (alias),
+  `choices[0].message.content`, `usage` (prompt/completion/total —
+  the provider's numbers if it reports them, otherwise the
+  gateway's honest estimate), `agentId`, `domain`, `verification`
+  (single-agent verification), `callsUsed`; when a tool ran,
+  `choices[0].message.tool_calls` (OpenAI shape — the name/args/
+  call id of the tool that actually ran).
+- **Honest differences from OpenAI:** `temperature`/`top_p`/
+  `max_tokens` are validated against SSOT bounds and passed to the
+  provider (out of range gives 400, never a silent clamp); the
+  client's `system` message is still not used (the gateway builds
+  its own system prompt — persona + identity + context pack; a
+  client's system never overrides the persona); errors are now
+  OpenAI-shaped `{error:{message,type,param,code}}`;
+  `/v1/completions` (legacy) + `/v1/embeddings` exist; `/v1/audio/*`
+  routes exist but answer 501 fail-closed — the audio routes look
+  up the `audio` service group, and no model is mapped to it in
+  this deployment; `POST /mcp` exists (gateway-native MCP-over-
+  HTTP); `POST /api/chat/upload` exists (multipart file upload, as
+  a chat attachment); `POST /v1/video/generations` exists but
+  answers 501 — no model is mapped to the `video` service and no
+  video processing exists.
 
-### চ্যাট — streaming (SSE)
+### Chat — streaming (SSE)
 
 ```bash
 curl -s -N http://127.0.0.1:5050/v1/chat/completions \
@@ -381,11 +461,12 @@ curl -s -N http://127.0.0.1:5050/v1/chat/completions \
   -d '{"agentId":"code-guru","messages":[{"role":"user","content":"Say hello"}],"stream":true}'
 ```
 
-আউটপুট `data: {...}` লাইনে আসে, শেষে `data: [DONE]`। টোকেন বাফার
-করে স্যানিটাইজ করা হয় (আসল মডেল নাম লিক হতে পারে না); ভুল ইনপুটে
-200 + এরর নয় — JSON 400 আসে (ভ্যালিডেশন 200 লেখার আগেই হয়)।
+Output comes as `data: {...}` lines, ending with `data: [DONE]`.
+Tokens are buffered and sanitized (a real model name can never
+leak); on bad input the answer is JSON 400, not 200 + an error
+(validation runs before 200 is written).
 
-### মিশন — একাধিক এজেন্ট
+### Mission — multiple agents
 
 ```bash
 curl -s http://127.0.0.1:5050/v1/mission \
@@ -393,99 +474,147 @@ curl -s http://127.0.0.1:5050/v1/mission \
   -d '{"input":"Review this code for a design pattern issue and a security issue"}'
 ```
 
-মিশন: সর্বোচ্চ ৪ এজেন্ট, বাজেট 5N+2 কল, ডিবেট + challenge রাউন্ড,
-combiner (qa-tyrant) চূড়ান্ত উত্তর দেয়। ডিবেটের উত্তর আর ফেলা হয়
-না — পরের রাউন্ডে আর combiner-এ যায়। রেসপন্সে চূড়ান্ত উত্তর +
-কত কল খরচ হলো থাকে। সিঙ্গেল-এজেন্ট কলে ডিবেট হয় না, কিন্তু
-লাইন-নম্বর/পাথ/টেস্ট যাচাই হয়।
+Mission: at most 4 agents, budget 5N+2 calls, debate + challenge
+rounds, the combiner (qa-tyrant) gives the final answer. Debate
+answers are no longer thrown away — they go into the next round
+and the combiner. The response holds the final answer + how many
+calls were spent. A single-agent call has no debate, but
+line-number/path/test verification applies.
 
-### মডেল তালিকা (alias-শুধু)
+### Model list (alias-only)
 
 ```bash
 curl -s http://127.0.0.1:5050/v1/models -H "x-api-key: $ADMIN_KEY"
 ```
 
-আসল মডেল নাম এই রেসপন্সে কখনো থাকে না। বন্ধ প্রোভাইডারের মডেল
-তালিকায় আসে না।
+A real model name never appears in this response. A disabled
+provider's models are not listed.
 
-### প্যারামিটার — কী করে
-
-| প্যারামিটার | কোথায় | কী করে |
-|---|---|---|
-| `messages` | chat | আবশ্যিক — `{role:"user", content:"..."}` এর অ্যারে; সর্বোচ্চ ১০ টার্ন / ৬০০০ অক্ষর হিস্ট্রি (পুরনো আগে বাদ, নতুন কখনো বাদ নয়) |
-| `agentId` | chat / connect | ঐচ্ছিক — কোন এজেন্ট উত্তর দেবে; না দিলে কিওয়ার্ড রাউটিং |
-| `stream` | chat | `true` হলে SSE স্ট্রিম, নইলে JSON |
-| `input` | mission | আবশ্যিক — মিশনের কাজ (বা `messages`-এর শেষ ইউজার মেসেজ) |
-| `budget` | mission | ঐচ্ছিক — কল বাজেট; ০ মানে সীমাহীন নয়, ডিফল্ট বাজেটই চলে |
-| `temperature` / `top_p` / `max_tokens` | chat | SSOT বাউন্ডে যাচাই হয়ে প্রোভাইডারে যায় (`CHAT_*_MAX` — temperature ০–২, top_p ০–১, max_tokens ১–৮১৯২); সীমার বাইরে ৪০০, চুপচাপ clamp নয় |
-| `model` | chat | alias ধরে resolve — অজানা alias/আসল নাম ৪০৪ `model_not_found`; না দিলে রাউটিং কিওয়ার্ড/agentId দিয়ে |
-
----
-
-## পুরো সিস্টেম যাচাই করা
+### Audio and video (service groups)
 
 ```bash
-bash tools/run-all-tests.sh   # গোনা স্যুট: ৩,৫৯১ assert, ০ fail, ৬৬ ফাইল OK
-node tools/live-boot-check-ar.js  # আসল সার্ভার বুট করে প্রমাণ: LIVE_BOOT_AR_OK
+# Transcription — multipart, one file part named "file"
+curl -s -X POST http://127.0.0.1:5050/v1/audio/transcriptions \
+  -H "x-api-key: $ADMIN_KEY" -F "file=@test.mp3" -F "model=team-sync"
+
+# Speech — JSON
+curl -s -X POST http://127.0.0.1:5050/v1/audio/speech \
+  -H "x-api-key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"team-sync","input":"hello"}'
+
+# Video — JSON (always 501: no model mapped, no processing)
+curl -s -X POST http://127.0.0.1:5050/v1/video/generations \
+  -H "x-api-key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"team-sync","prompt":"a cat"}'
 ```
 
-লাইভ-বুট চেক যা প্রমাণ করে: বুটে রিটেনশন চলে, ৪ ট্রাস্ট হেডার
-আছে + মালিকের নাম নেই, হ্যান্ডশেক 200, লিক-লেখা 403, পরিষ্কার
-লেখা 200, চ্যাট 200 (প্রম্পট ৬০০০ বাজেটের ভেতরে + পারসোনা আছে),
-`/v1/models` alias-শুধু, চাবি ছাড়া অ্যাডমিন রুট 401।
+With no model mapped to the `audio` service, both audio routes
+answer `501 not_implemented` with "no model is mapped to the audio
+service". After an admin maps a model, the route finds it — and
+answers 501 "audio transcription/speech is not implemented for
+this provider" until an audio-capable provider/adapter exists.
+Nothing is faked with the canned provider.
+
+### File upload (chat attachment)
+
+```bash
+curl -s -X POST http://127.0.0.1:5050/api/chat/upload \
+  -H "x-api-key: $ADMIN_KEY" -F "file=@hello.txt"
+```
+
+Multipart only. The response holds the upload `id` (its sha256 —
+deduped), name, mime, and kind. Pass the id in a chat body's
+`attachments` array (at most 4); an unknown id gives 404, never a
+silent drop. A frontend-shape proof of this exact flow lives in
+`tools/frontend-shape-check-at.js` (global fetch + FormData, the
+same multipart a browser sends).
+
+### Parameters — what they do
+
+| Parameter | Where | What it does |
+|---|---|---|
+| `messages` | chat | Required — array of `{role:"user", content:"..."}`; at most 10 turns / 6000 chars of history (oldest dropped first, newest never dropped) |
+| `agentId` | chat / connect | Optional — which agent answers; without it, keyword routing |
+| `stream` | chat | `true` gives SSE stream, otherwise JSON |
+| `input` | mission | Required — the mission's task (or the last user message of `messages`) |
+| `budget` | mission | Optional — call budget; 0 does not mean unlimited, the default budget applies |
+| `temperature` / `top_p` / `max_tokens` | chat | Validated against SSOT bounds and passed to the provider (`CHAT_*_MAX` — temperature 0–2, top_p 0–1, max_tokens 1–8192); out of range gives 400, never a silent clamp |
+| `model` | chat | Resolved as an alias — unknown alias/real name gives 404 `model_not_found`; without it, routing uses keyword/agentId |
 
 ---
 
-## রেপো কাঠামো
+## Verifying the whole system
 
-| পাথ | কাজ |
+```bash
+bash tools/run-all-tests.sh   # counted suite: 3,642 asserts, 0 fail, 67 files OK
+node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
+```
+
+What the live-boot check proves: retention runs at boot, 4 trust
+headers exist + no owner name, handshake 200, a leaking write gets
+403, a clean write gets 200, chat 200 (prompt inside the 6000
+budget + persona present), `/v1/models` alias-only, admin routes
+401 without a key. The AT proof test is `tests/test-phase-at.js`
+(42/42: service lookup hit/miss, unmapped-service direct message,
+admin map/unmap, future-model rule, upload round-trip, route
+correctness).
+
+---
+
+## Repo structure
+
+| Path | Role |
 |---|---|
-| `api.js` | পাতলা এন্ট্রি — HTTP রাউটিং, auth গেট, বুট |
-| `start.js` / `start.sh` | বুট, dist rebuild, DB bootstrap সিদ্ধান্ত — `node start.js --start-all -s`-ই চালুর পথ; `node api.js` সরাসরি বিকল্প |
-| `agent/` | ৯ এজেন্ট ফাইল (পারসোনা inline) |
-| `lib/` | ফাউন্ডেশন — env, auth, পাথ, সেশন, অ্যাডমিন রুট |
-| `modules/` | কাজের মডিউল — মিশন, টুল, কনটেক্সট, MCP, CORS, পুশার |
-| `provider/` | প্রোভাইডার অ্যাডাপ্টার, মডেল রেজিস্ট্রি, হেলথ |
-| `transport/` | ট্রান্সপোর্ট অ্যাডাপ্টার, WebSocket, UDS, gRPC (reference-only) |
-| `normalizer/` | প্রোভাইডার রেসপন্স নরমালাইজেশন |
-| `deploy/` | Caddy টেমপ্লেট, এজ ইনস্টল |
-| `external-mcp/` | এক্সটার্নাল MCP সার্ভার (গেটওয়ে ক্লায়েন্ট হিসেবে) |
-| `universal-adapter/` | অ্যাডাপ্টার — মূল সার্ভার ছোঁয় না; মূল সিস্টেমের পরে আসে |
-| `scripts/` | ইনস্টল/ভেরিফাই/বিল্ড স্ক্রিপ্ট |
-| `skills/` | স্কিল ডেটা (`skills.db` বাইনারি — আলাদা করে নিতে হয়, নিচে দেখো) |
-| `tests/` / `tools/` | টেস্ট স্যুট, লাইভ-বুট চেক, চেকার |
-| `document/` | মাত্র ৪ ডক — `INDEX.md`, `RUNBOOK.md`, `STATUS.md`, `FEATURE-GAP-CHECK.md` |
+| `api.js` | Thin entry — HTTP routing, auth gate, boot (4,655 lines) |
+| `start.js` / `start.sh` | Boot, dist rebuild, DB bootstrap decision — `node start.js --start-all -s` is the way to start; `node api.js` is the direct alternative |
+| `agent/` | 9 agent files (personas inline) |
+| `lib/` | Foundation — env, auth, paths, sessions, admin routes, service mapping (`lib/service-mapping.js`) |
+| `modules/` | Working modules — mission, tools, context, MCP, CORS, pusher |
+| `provider/` | Provider adapters, model registry, health |
+| `transport/` | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
+| `normalizer/` | Provider response normalization |
+| `deploy/` | Caddy template, edge install |
+| `external-mcp/` | External MCP servers (gateway as client) |
+| `universal-adapter/` | Adapter — never touches the main server; comes after the main system |
+| `scripts/` | Install/verify/build scripts |
+| `skills/` | Skill data (`skills.db` binary — obtained separately, see below) |
+| `tests/` / `tools/` | Test suite, live-boot checks, checkers |
+| `document/` | Only 4 docs — `INDEX.md`, `RUNBOOK.md`, `STATUS.md`, `FEATURE-GAP-CHECK.md` |
 
 ---
 
-## জানা সীমা (UNVERIFIED — যাচাই হয়নি)
+## Known limits (UNVERIFIED — not verified)
 
-- **লাইভ মডেল উত্তর**: মডেল সার্ভার ডাউন থাকায় (Cloudflare ১০৩৩)
-  এই README-র চ্যাট/মিশন উদাহরণ ক্যানড প্রোভাইডারে যাচাই করা।
-  আসল মডেল দিয়ে উত্তর যাচাই হয়নি — `CUSTOM_PROVIDER_1_KEY` বসিয়ে
-  নিজে চালিয়ে দেখো।
-- **Caddy / TLS**: এই হোস্টে Caddy নেই — ইনস্টল, `caddy validate`,
-  TLS হ্যান্ডশেক চালানো হয়নি।
-- **লাইভ DuckDuckGo সার্চ**: ক্যানড সার্ভারে যাচাই; আসল DuckDuckGo-তে নয়।
-- **অটো-SSOT**: refresh/regenerate এন্ডপয়েন্ট নেই (আংশিক)।
-- **অ্যাডমিন প্যানেল** (`public/admin.html`): ডেড কোড, ওয়্যার হয়নি।
-- **MCP-over-HTTP / MCP-over-UDS এডিটর কানেক্ট**: ওপরে লেখা আছে —
-  আজ কাজ করে না; WebSocket MCP-ই কাজের পথ।
-- **ব্রিজ OS-এন্ট্রি**: মোছা হয়েছে (২০২৬-১২-১০) — ব্রিজ নেই,
-  `spawnLlamaServer()`-ও নেই; llama.cpp (custom_1) + Ollama-ই প্রোভাইডার।
-- **স্কিল ডাটাবেজ (`skills/skills.db`)**: ৮.৯ MB বাইনারি ফাইল — এই পুশে
-  আসেনি (পুশ-রুট শুধু UTF-8 নেয়)। গেটওয়ে এটা ছাড়াই বুট হয়, চ্যাট/মিশন
-  চলে; শুধু MCP/CLI স্কিল-খোঁজার সময় লাগে। নিতে হলে:
-  `node scripts/import-skills-db.js --source <অন্য কপির পথ>/skills.db` —
-  অথবা Zombie-Coder চেকআউট থেকে কপি করে git দিয়ে পুশ করো।
-- **ইন্টারনেটে খুলবে না**: auth ছাড়া `/v1` খোলা নয়।
+- **Live model answers**: the model server was down (Cloudflare
+  1033) when this README's chat/mission examples were verified
+  with a canned provider. Answers from a real model are not
+  verified — set `CUSTOM_PROVIDER_1_KEY` and run it yourself.
+- **Caddy / TLS**: no Caddy on this host — install, `caddy
+  validate`, and the TLS handshake were never run.
+- **Live DuckDuckGo search**: verified against a canned server,
+  not real DuckDuckGo.
+- **Auto-SSOT**: no refresh/regenerate endpoint (partial).
+- **Admin panel** (`public/admin.html`): dead code, not wired.
+- **MCP-over-HTTP / MCP-over-UDS editor connect**: stated above —
+  `POST /mcp` is live, but an editor connecting over HTTP/UDS is
+  UNVERIFIED; WebSocket MCP is the working path.
+- **Bridge OS-entry**: removed (2026-12-10) — no bridge, no
+  `spawnLlamaServer()`; llama.cpp (custom_1) + Ollama are the
+  providers.
+- **Skill database (`skills/skills.db`)**: an 8.9 MB binary file —
+  it did not come with this push (the push route takes UTF-8
+  only). The gateway boots and chat/mission run without it; it is
+  needed only for MCP/CLI skill lookup. To obtain it:
+  `node scripts/import-skills-db.js --source <path to another copy>/skills.db` —
+  or copy it from a Zombie-Coder checkout and push it with git.
+- **Do not open to the internet**: `/v1` is not open without auth.
 
 ---
 
-## প্রমাণের নিয়ম
+## Rule of proof
 
-এই ফাইলের দাবি একটাই নিয়ম মানে: পাথ, কমান্ড আউটপুট, বা HTTP
-স্ট্যাটাস — নইলে `UNVERIFIED`। ভেরিফিকেশন স্ক্রিপ্ট না দেখে সবুজ
-লাইন ছাপে না।
+Every claim in this file follows one rule: a path, a command
+output, or an HTTP status — otherwise `UNVERIFIED`. No
+verification script prints a green line it has not seen.
 
-প্রজেক্ট: Mission Barisal। লেখক: Sahon Srabon।
+Project: Mission Barisal. Author: Sahon Srabon.

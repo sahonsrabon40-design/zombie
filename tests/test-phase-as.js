@@ -80,6 +80,7 @@ process.env.OLLAMA_BASE = "http://127.0.0.1:9";
 process.env.OLLAMA_CLOUD_BASE = "http://127.0.0.1:9";
 
 const { main, state } = require("../api");
+const { syncServiceMappings } = require("../lib/service-mapping");
 
 function textOf(m) {
   if (typeof m.content === "string") return m.content;
@@ -399,6 +400,9 @@ async function mainTest() {
   );
   check("f: the refused image never reached the provider", seenRequests.length === markM0);
   state.db.prepare("UPDATE models SET supports_media = 1 WHERE name = ? AND provider = ?").run(REAL_MODEL, "custom_1");
+  // Phase AT: the flag is evidence — the sync feeds the "image"
+  // service mapping, and the gate reads the mapping, not the flag.
+  syncServiceMappings(state.db);
   const imgYes = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
   check("f: image input with supports_media=1 answers 200", imgYes.status === 200, "status=" + imgYes.status + " " + imgYes.text.slice(0, 160));
   const imgReq = seenRequests[seenRequests.length - 1];
@@ -409,6 +413,8 @@ async function mainTest() {
   );
   // Negative control: back to NULL, the same image is refused again.
   state.db.prepare("UPDATE models SET supports_media = NULL WHERE name = ? AND provider = ?").run(REAL_MODEL, "custom_1");
+  // Phase AT: the sync removes the seed row whose evidence is gone.
+  syncServiceMappings(state.db);
   const imgAgain = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
   check("f: with the flag cleared, the same image is a 400 again", imgAgain.status === 400);
 

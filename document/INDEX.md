@@ -1,52 +1,62 @@
-# ইনডেক্স — zombie (ক্লিন রেপো)
+# Index — zombie (clean repo)
 
-> এই রেপোতে যা আছে, তা-ই লেখা। সংখ্যা গোনা। আপডেট: ২০২৬-১২-১১।
-> নিয়ম: ডকুমেন্ট শুধু `document/`-এ (৪টা), রুটে শুধু `README.md`।
-> ফেজ-ডকুমেন্ট, প্যাচ ফোল্ডার, আলগা মার্কডাউন — এখানে নেই, ইচ্ছে করেই।
+> Only what is in this repo is written here. Numbers are counted.
+> Updated: 2026-12-11.
+> Rule: documents only in `document/` (4 of them), root keeps only
+> `README.md`. No phase documents, no patch folders, no loose
+> markdown here — by design.
 
-## ডকুমেন্ট (৪টা)
+## Documents (4)
 
-- `document/INDEX.md` — এই ফাইল — সূচি।
-- `document/RUNBOOK.md` — একটাই রানবুক — কী করা হয়েছে, টপ টু বটম সংক্ষেপে।
-- `document/STATUS.md` — বর্তমান অবস্থা + খোলা বিষয়।
-- `document/FEATURE-GAP-CHECK.md` — ফিচার গ্যাপ চেক — পুরনো `api.js`
-  (১৯,০৫৩ লাইন) বনাম নতুন মডিউল: কোন ফিচার তৈরি হয়েছে, কোনটা গ্যাপ।
-  গণনা: COVERED-NEW ৫২, WIRED-COPIED ৪০, PRESENT-NOT-WIRED ১৭,
-  PARTIAL ২১, GAP ০, DROPPED ২ — মোট ১৩২।
+- `document/INDEX.md` — this file — the index.
+- `document/RUNBOOK.md` — the one runbook — what was done, top to
+  bottom, in brief.
+- `document/STATUS.md` — current state + open items.
+- `document/FEATURE-GAP-CHECK.md` — feature gap check — the old
+  `api.js` (19,053 lines) versus the new modules: which feature was
+  built, which is a gap. Counts: COVERED-NEW 52, WIRED-COPIED 40,
+  PRESENT-NOT-WIRED 17, PARTIAL 21, GAP 0, DROPPED 2 — total 132.
 
-## রুট
+## Root
 
-- `README.md` — সিস্টেমের A-to-Z বর্ণনা: ডাউনলোড → প্রক্সি → কনফিগ →
-  সিড → মডেল/এজেন্ট/পারসোনা → চালু → হেলথ → TLS → MCP → টার্মিনাল
-  কমান্ড → পুরো সিস্টেম যাচাই। প্রতিটা কমান্ড যাচাই করা (UNVERIFIED
-  থাকলে README-তেই লেখা আছে কেন)।
-- `api.js` — পাতলা এন্ট্রি (৪,৫৮৫ লাইন)। `start.js` / `start.sh` — লঞ্চার।
-- `.env.example` — এক লাইনে এক সেটিং। `.env` কখনো কমিট করবে না।
-- `identity.json` — সিস্টেম পরিচয় (ZombieCoder 3.2.1)।
+- `README.md` — the A-to-Z of the system: download → proxy →
+  config → seed → models/agents/personas → start → health → TLS →
+  MCP → terminal commands → full system verification. Every command
+  is verified (where UNVERIFIED, the README says why).
+- `api.js` — thin entry (4,655 lines). `start.js` / `start.sh` —
+  launcher.
+- `.env.example` — one setting per line. Never commit `.env`.
+- `identity.json` — system identity (ZombieCoder 3.2.1).
 
-## কোড (ফাইল সংখ্যা — গোনা)
+## Code (file counts — counted)
 
-| পাথ | কী |
+| Path | What |
 |---|---|
-| `agent/` (১০) | ৯ এজেন্ট ফাইল + ইনডেক্স — পারসোনা inline |
-| `deploy/` (৫) | Caddy টেমপ্লেট, এজ ইনস্টল, টুল ম্যানিফেস্ট |
-| `external-mcp/` (১৩) | এক্সটার্নাল MCP সার্ভার (ক্লায়েন্ট হিসেবে) |
-| `external-tools/` (১) | এক্সটার্নাল টুল |
-| `lib/` (৪১) | ফাউন্ডেশন: env, auth, পাথ, সেশন, অ্যাডমিন রুট |
-| `modules/` (৯১) | কাজের মডিউল — মিশন, টুল, কনটেক্সট, MCP, CORS, পুশার |
-| `normalizer/` (২) | প্রোভাইডার রেসপন্স নরমালাইজেশন |
-| `provider/` (২৯) | প্রোভাইডার অ্যাডাপ্টার, মডেল রেজিস্ট্রি, হেলথ |
-| `public/` (২) | স্ট্যাটিক (অ্যাডমিন প্যানেল — ডেড কোড, ওয়্যার হয়নি) |
-| `scripts/` (২৮) | ইনস্টল/ভেরিফাই/বিল্ড স্ক্রিপ্ট |
-| `skills/` (৩) | স্কিল ডেটা + `skills.db` |
-| `tests/` (৫৮) | গোনা স্যুট — ৩,৫৯১ assert, ০ fail, ৬৬ ফাইল OK |
-| `tools/` (৪০) | লাইভ-বুট চেক, টেস্ট রানার, চেকার |
-| `transport/` (৯) | ট্রান্সপোর্ট অ্যাডাপ্টার, WebSocket, UDS, gRPC (reference-only) |
-| `universal-adapter/` (৯) | অ্যাডাপ্টার — মূল সার্ভার ছোঁয় না; মূল সিস্টেমের পরে আসে |
+| `agent/` (10) | 9 agent files + index — personas inline |
+| `deploy/` (5) | Caddy template, edge install, tool manifest |
+| `external-mcp/` (13) | External MCP servers (as client) |
+| `external-tools/` (1) | External tool |
+| `lib/` (41) | Foundation: env, auth, paths, sessions, admin routes, service mapping |
+| `modules/` (91) | Working modules — mission, tools, context, MCP, CORS, pusher |
+| `normalizer/` (2) | Provider response normalization |
+| `provider/` (29) | Provider adapters, model registry, health |
+| `public/` (2) | Static (admin panel — dead code, not wired) |
+| `scripts/` (28) | Install/verify/build scripts |
+| `skills/` (3) | Skill data + `skills.db` |
+| `tests/` (59) | Counted suite — 3,642 asserts, 0 fail, 67 files OK |
+| `tools/` (42) | Live-boot checks, test runner, checkers |
+| `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
+| `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |
 
-## যা ইচ্ছে করে নেই
+Counts are recursive file counts (`find <dir> -type f`). They
+correct two stale counts from the previous index (lib was listed
+41 before the service-mapping file existed; tools was listed 40
+before the frontend-shape check existed).
 
-- `document/phase/` — ফেজ-ডকুমেন্ট কাজের-স্তরের নোট; এই রেপোতে নয়।
+## Deliberately absent
+
+- `document/phase/` — phase documents are working-level notes;
+  not in this repo.
 - `cache/`, `data/`, `logs/`, `locks/`, `dist/`, `.missionbarisal/` —
-  রানটাইমে তৈরি হয়, কমিট হয় না (`.gitignore` দেখো)।
-- `.env` — কখনো কমিট নয়।
+  created at runtime, not committed (see `.gitignore`).
+- `.env` — never committed.

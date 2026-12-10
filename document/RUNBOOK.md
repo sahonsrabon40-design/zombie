@@ -1,129 +1,165 @@
 # Runbook — ZombieCoder / Mission Barisal
 
-> একটাই রানবুক। কী করা হয়েছে, কেন করা হয়েছে, এখন কী অবস্থা, আর কী বাকি —
-> সংক্ষেপে, টপ টু বটম। বিস্তারিত প্রমাণ (টেস্ট, লগ) রেপোর `tests/` আর
-> `tools/`-এ। এই রেপোতে কোনো ফেজ-ডকুমেন্ট নেই — সেগুলো কাজের সময়ের
-> নোট ছিল, এখনকার সত্য নয়।
+> One runbook. What was done, why it was done, the state now, and
+> what is left — in brief, top to bottom. Detailed proof (tests,
+> logs) is in the repo's `tests/` and `tools/`. This repo has no
+> phase documents — those were working-time notes, not the truth
+> now.
 >
-> তারিখ: ২০২৬-১২-১০। রিমোট: `sahonsrabon40-design/zombie` (নতুন, ক্লিন রেপো)।
+> Date: 2026-12-11. Remote: `sahonsrabon40-design/zombie` (new,
+> clean repo).
 
-## ১. শুরু — জোড়া লাগানো (২০২৬-১১-৩০ → ২০২৬-১২-০২)
+## 1. The join — 2026-11-30 → 2026-12-02
 
-- সোর্স ছিল `azurebluezone/zombiebd` — একটাই `api.js`, ১৯,০৫৩ লাইন।
-- সেটাকে `Zombie-Coder`-এ জোড়া দেওয়া হয়েছে — পুরনো রেপোর সাথে কোনো লিংক
-  বা নির্ভরতা রাখা হয়নি। পুরনোটা শুধু ইতিহাস (read-only)।
-- ১৯,০৫৩ লাইনের মনোলিথের জায়গায় এখন পাতলা `api.js` (৩,৭৯৩ লাইন) —
-  আসল কাজ মডিউলগুলোতে (`lib/`, `modules/`, `provider/`, `transport/`)।
+- The source was `azurebluezone/zombiebd` — a single `api.js`,
+  19,053 lines.
+- It was joined into `Zombie-Coder` — no link to, or dependency
+  on, the old repo. The old one is history only (read-only).
+- The 19,053-line monolith is now a thin `api.js` (3,793 lines) —
+  the real work lives in the modules (`lib/`, `modules/`,
+  `provider/`, `transport/`).
 
-## ২. ভিত্তি — ফেজ A–K
+## 2. Foundation — Phases A–K
 
-| ফেজ | যা বানানো হয়েছে |
+| Phase | What was built |
 |---|---|
-| A | শেয়ার্ড এথিক্স মডিউল, ৯ ডোমেইন পারসোনা, একটাই সিড, DB স্কিমা। সিদ্ধান্ত: **একটাই ডাটাবেজ, একটাই সিড, লেগেসি নয়** |
-| B | মডেল রেজিস্ট্রি (fail-closed — মডেল না পেলে চুপচাপ অন্য মডেল নয়, সরাসরি ব্যর্থ), ENV থেকে মডেল সিড, প্রোভাইডার মিরর, বুট ওয়্যারিং, মডেল মাস্কিং (alias-ই দেখে ক্লায়েন্ট) |
-| C | টুল ডিসপ্যাচার (এক সেশনে একটাই dispatch_tool), কিওয়ার্ড টেবিল, শক্ত স্যানিটাইজার |
-| D | মিশন রাউটার + এক্সিকিউটর — routeSingle, ক্যাপ ৪ এজেন্ট, বাজেট 5N+2, verifySingle (≥০.৬) |
-| E | ওয়েব ইন্টারপ্রেটার + working-dir ম্যানেজার (symlink escape refuse — আসল fs-এ যাচাই) |
-| F | স্কিল JSON + YAML-frontmatter পার্সার (হাতে লেখা), on-demand লোডার |
-| G | কম্পাইলার — write → compile → report (`.js` = `node:vm`, ESM `ESM_NOT_VERIFIED`) |
-| H | ক্লায়েন্ট ট্রাস্ট — ৫ বাধ্যতামূলক হেডার (fail-closed), লিক চেক, ভার্সন চুক্তি, সার্ট চেক |
-| I | দুই রুট, এক রেজলভার; UDS-এ শুধু head+manifest যায় (SHA-256 যাচাই) |
-| J | প্ল্যানিং গেট (fail-closed — অবৈধ প্ল্যানে ০ এজেন্ট কল) |
-| K | বিল্ড মডিউল + `node --check` ESM সিম; গেট আগে, একটার পর একটা |
+| A | Shared ethics module, 9 domain personas, one seed, DB schema. Decision: **one database, one seed, no legacy** |
+| B | Model registry (fail-closed — no model found means direct failure, never a silent other model), model seed from ENV, provider mirror, boot wiring, model masking (clients see alias only) |
+| C | Tool dispatcher (one dispatch_tool per session), keyword table, strong sanitizer |
+| D | Mission router + executor — routeSingle, cap 4 agents, budget 5N+2, verifySingle (≥0.6) |
+| E | Web interpreter + working-dir manager (symlink escape refused — verified on the real fs) |
+| F | Skill JSON + YAML-frontmatter parser (hand-written), on-demand loader |
+| G | Compiler — write → compile → report (`.js` = `node:vm`, ESM `ESM_NOT_VERIFIED`) |
+| H | Client trust — 5 mandatory headers (fail-closed), leak check, version contract, cert check |
+| I | Two routes, one resolver; over UDS only head+manifest travel (SHA-256 verified) |
+| J | Planning gate (fail-closed — 0 agent calls on an invalid plan) |
+| K | Build module + `node --check` ESM seam; gate first, one after another |
 
-## ৩. গোছানো — ধাপ ১–৫
+## 3. Reorganization — steps 1–5
 
-- ডকুমেন্ট শুধু `document/`-এ, রুটে শুধু `README.md`।
-- ফাউন্ডেশন/পাথ `lib/`-এ, কাজের মডিউল `modules/`-এ, মডেল/প্রোভাইডার-হেলথ `provider/`-এ।
-- `.env.example` এক লাইনে এক সেটিং; `document/INDEX.md` মাস্টার সূচি।
-- বাইরে যা যায় তা শুধু alias — আসল মডেল নাম/প্রোভাইডার URL কখনো
-  সার্ভারের বাইরে যায় না (ক্লায়েন্ট, লগ, এরর, স্ট্রিমিং — সব জায়গায়)।
+- Documents only in `document/`, root keeps only `README.md`.
+- Foundation/paths in `lib/`, working modules in `modules/`,
+  models/provider-health in `provider/`.
+- `.env.example` one setting per line; `document/INDEX.md` the
+  master index.
+- What leaves the server is alias only — real model names/provider
+  URLs never leave (client, log, error, streaming — everywhere).
 
-## ৪. ফিচার — ফেজ P–U
+## 4. Features — Phases P–U
 
-| ফেজ | যা বানানো হয়েছে |
+| Phase | What was built |
 |---|---|
-| P | SSE স্ট্রিমিং (`POST /v1/chat/completions`, `stream: true`) — holdback স্যানিটাইজেশন |
-| Q | ইউসেজ ট্র্যাকিং + অ্যাডমিন অবজারভেবিলিটি (৮ টেবিল) |
-| R | কনটেক্সট প্যাক — SSOT ২৫০০ + সিলেবাস ২৫০০ + এজেন্ট মেমরি ১০০০ = ৬০০০ অক্ষর |
-| S | DuckDuckGo ওয়েব সার্চ (zero-dependency, চাবি লাগে না) |
-| T | অ্যাডমিন রানটাইম-কনফিগ + MCP remote add/remove (SSRF গার্ড) |
-| U | RFC 6455 WebSocket — auth-first, `/` ও `/ws`, per-connection working dir |
-| V | `POST /api/connect` — user/admin দুজনেই সেশন বানায়; keyless শুধু সার্ভার-সাইড ফ্ল্যাগে |
-| W | ক্রস-সেশন ইউজার ক্যাশ (TTL, eviction, রিস্টার্টে টিকে) |
-| X | অটো-সেটআপ — বুটে `.missionbarisal/`-এ ৫ ফাইল (idempotent) |
-| Y | প্রোভাইডার অ্যাডমিন — চাবি AES-256-GCM এনক্রিপ্টেড, সেভের আগে লাইভ যাচাই |
-| Z | এজেন্ট-কল পার্সিং — `[CALL:agent-id]`, fail-closed, ক্যাপ ৩ কল / ২ গভীরতা |
-| AA–AF | Git রানটাইম ডাউনলোড, ইমোজি স্ট্রিপ, লক লগ, CORS allowlist, ট্রান্সপোর্ট অ্যাডাপ্টার, ইন-হাউস Pusher/SSE |
+| P | SSE streaming (`POST /v1/chat/completions`, `stream: true`) — holdback sanitization |
+| Q | Usage tracking + admin observability (8 tables) |
+| R | Context pack — SSOT 2500 + syllabus 2500 + agent memory 1000 = 6000 chars |
+| S | DuckDuckGo web search (zero-dependency, no key) |
+| T | Admin runtime-config + MCP remote add/remove (SSRF guard) |
+| U | RFC 6455 WebSocket — auth-first, `/` and `/ws`, per-connection working dir |
+| V | `POST /api/connect` — user and admin both create sessions; keyless only on a server-side flag |
+| W | Cross-session user cache (TTL, eviction, survives restart) |
+| X | Auto-setup — 5 files under `.missionbarisal/` at boot (idempotent) |
+| Y | Provider admin — keys AES-256-GCM encrypted, live-verified before save |
+| Z | Agent-call parsing — `[CALL:agent-id]`, fail-closed, cap 3 calls / 2 depth |
+| AA–AF | Git runtime download, emoji strip, lock log, CORS allowlist, transport adapter, in-house Pusher/SSE |
 
-## ৫. চেইন — ফেজ AG–AN (৮টা read-only অ্যাডমিন রুট)
+## 5. Chain — Phases AG–AN (8 read-only admin routes)
 
 `GET /api/transports`, `/api/pusher-config`, `/api/admin/session-log`,
 `/api/locks`, `/api/sessions/search`, `/api/config/origin`,
-`/api/config/mcp`, `/api/admin/ssot-status`।
+`/api/config/mcp`, `/api/admin/ssot-status`.
 
-গ্যাপ গণনা (মোট ১৩২): COVERED-NEW ৪৯, WIRED-COPIED ৩৭,
-PRESENT-NOT-WIRED ২৭, PARTIAL ১৮, GAP ০, DROPPED ১ (R2T — ভাইয়ার
-সিদ্ধান্তে বাদ)। "GAP ০" মানে কাজ শেষ নয় — ২৭টা ওয়্যার হয়নি, ১৮টা আংশিক।
+Gap counts (total 132): COVERED-NEW 49, WIRED-COPIED 37,
+PRESENT-NOT-WIRED 27, PARTIAL 18, GAP 0, DROPPED 1 (R2T — dropped
+by his decision). "GAP 0" does not mean finished — 27 were not
+wired, 18 were partial.
 
-## ৬. লাইন-বাই-লাইন রিভিউ (২০২৬-১২-০৯)
+## 6. Line-by-line review (2026-12-09)
 
-- টেস্ট পাস করলেই বিশ্বাস করা যাবে না — কোড আর টেস্ট একই এজেন্ট লিখেছে।
-- দুই রিভিউয়ার: **৭৭টা সমস্যা, তার মধ্যে ২৯টা বড়**।
-- ভাইয়ার নিজের অডিট (D-01–D-28, ২৪ ফিক্সের ব্যাকলগ) একই সিদ্ধান্তে
-  পৌঁছেছে — চ্যাট DB পারসোনা/মডেল ব্যবহার করছিল না, অ্যাডমিন রুট
-  মাউন্ট ছিল না, লিক চেক শুধু সতর্ক করত, প্রোভাইডার বন্ধ করলে মডেল
-  মুছে যেত, বুটে অ্যাডমিনের প্রায়োরিটি মুছে যেত।
+- Passing tests are not proof — the same agent wrote the code and
+  the tests.
+- Two reviewers: **77 issues, 29 of them big**.
+- His own audit (D-01–D-28, a 24-fix backlog) reached the same
+  conclusion — chat was not using the DB persona/model, admin
+  routes were not mounted, the leak check only warned, disabling a
+  provider deleted its models, boot wiped the admin's priority.
 
-## ৭. সিদ্ধান্ত — DB-first (২০২৬-১২-০৯)
+## 7. Decision — DB-first (2026-12-09)
 
-- **DB-ই রানটাইমের সত্য, ফাইল শুধু সিড।** আগের "ফাইল জিতবে" নিয়ম উল্টে গেছে।
-- বুট শুধু ভাঙা জিনিস মেরামত করে (persona==expertise), অ্যাডমিনের
-  মডেল/প্রায়োরিটি/পারসোনা কখনো মুছে লেখে না। অ্যাডমিনের লেখা DB-তে যায়।
-- মিশন-দর্শন: প্রতিটা এজেন্ট ঠিকমতো কাজ করলে মিশন নিজে থেকেই কাজ করে —
-  মিশন শুধু অর্কেস্ট্রেশন (ভাগ করা, বিতর্ক, যাচাই), chat-completion-এর বাইরে নয়।
+- **The DB is the runtime truth; files are seed only.** The
+  earlier "file wins" rule was reversed.
+- Boot repairs only what is broken (persona==expertise); it never
+  overwrites an admin's model/priority/persona. Admin writes go to
+  the DB.
+- Mission philosophy: if every agent works properly, the mission
+  works by itself — mission is only orchestration (divide, debate,
+  verify), not outside chat-completion execution.
 
-## ৮. ফিক্স ব্যাচ — AO, AP, AQ, AR
+## 8. Fix batches — AO, AP, AQ, AR
 
-| ব্যাচ | ফিক্স | ফল |
+| Batch | Fixes | Result |
 |---|---|---|
-| AO (নিরাপত্তা, ৫টা) | মিশন মাস্কিং, সেশন মালিকানা, অ্যাডমিন স্ট্যাটসে আসল নাম, MCP লিক | সব true positive; প্রুফ ৩৯/৩৯ |
-| AP (DB-first P0+P1, ৯টা) | লাস্ট-অ্যাডমিন গার্ড, sendJson fail-closed, চ্যাটে DB পারসোনা/মডেল, বুট রিপেয়ার, অ্যাডমিন রুট মাউন্ট, startup-config alias | প্রুফ ৮৪/৮৪ |
-| AQ (মিশন বর্জ্য, ৯টা) | ডিবেটের উত্তর আর ফেলা হয় না, হিস্ট্রি, trim/SESSION_MAX_BYTES, প্রোভাইডার বন্ধে মডেল মোছা বন্ধ, /api/input parity, স্ট্রিম ভ্যালিডেশন, মিশন এক্সিকিউটর একটাই, capability fail-closed | প্রুফ ৪১/৪১ |
-| AR (ব্যাচ ৩, ১২টা) | রিটেনশন জব, ট্রাস্ট হেডার, write_file লিক চেক, বাজেট ওভারফ্লো, ৭ মডিউলের wire-or-doc, ডেড কি, বুট প্রায়োরিটি, সিলেবাস হার্ডকোড, পার্জ ব্যাকআপ, CDP, ৮৩ লেগ্যাসি চেক (৭০ সরানো, ১৩ রাখা), storeModels মোছা | প্রুফ ১০৫/১০৫; D-24 রিগ্রেশন ধরা পড়ে ঠিক হয়েছে |
+| AO (security, 5) | Mission masking, session ownership, real names in admin stats, MCP leak | All true positives; proof 39/39 |
+| AP (DB-first P0+P1, 9) | Last-admin guard, sendJson fail-closed, DB persona/model in chat, boot repair, admin route mount, startup-config alias | Proof 84/84 |
+| AQ (mission waste, 9) | Debate answers no longer dropped, history, trim/SESSION_MAX_BYTES, no model deletion on provider disable, /api/input parity, stream validation, one mission executor, capability fail-closed | Proof 41/41 |
+| AR (batch 3, 12) | Retention job, trust headers, write_file leak check, budget overflow, 7 modules wire-or-doc, dead key, boot priority, syllabus hardcode, purge backup, CDP, 83 legacy checks (70 removed, 13 kept), storeModels removed | Proof 105/105; a D-24 regression was caught and fixed |
 
-## ৯. আর্কিটেকচার + নিয়ম (সংক্ষেপে)
+## 9. Architecture + rules (in brief)
 
-- **মডেল একটা কম্পোনেন্ট, কর্তৃপক্ষ নয়** — প্রমাণ + যাচাই = কর্তৃপক্ষ।
-- হার্ডকোড নয় — প্রতিটা মান একটাই সত্য-উৎসে। PORT শুধু env থেকে।
-- মডেল/এজেন্ট রেজল্যুশন: DB → এজেন্ট ফাইল / ENV → না হলে সরাসরি ব্যর্থ।
-- ছোট মডেলের native tool-call লাগে না — MARKER বের করে সিস্টেম বাকিটা করে।
-- এক সেশনে একটাই dispatcher টুল + কিওয়ার্ড ফিল্টার; সব টুল পাঠানো হয় না।
-- কোডে বাংলা নয়, ডেমো কোড নয়, হিডেন ওয়াটারমার্ক নয়।
-- কাজ শেষ দেখালেই A-to-Z আবার যাচাই, তারপরেই সম্পূর্ণ বলা।
+- **The model is a component, not the authority** — evidence +
+  verification = authority.
+- No hardcoding — every value in one source of truth. PORT from
+  env only.
+- Model/agent resolution: DB → agent file / ENV → otherwise
+  direct failure.
+- Small models need no native tool-call support — a MARKER is
+  extracted and the system does the rest.
+- One dispatcher tool per session + keyword filter; not all tools
+  are sent.
+- No Bengali in code, no demo code, no hidden watermark.
+- When a task shows complete, re-verify it A-to-Z before calling
+  it done.
 
-## ১০. বর্তমান অবস্থা (২০২৬-১২-১১)
+## 10. Current state (2026-12-11)
 
-- `api.js`: ৪,৫৮৫ লাইন। মোট টেস্ট: **৩,৫৯১ assert, ০ fail, ৬৬ ফাইল OK**।
-- লাইভ বুট: `LIVE_BOOT_STARTALL_OK`। পুশ: Zombie-Coder `af1176cf` (সিঙ্ক ৭৭)।
-- start-all ঠিক হয়েছে (২০২৬-১২-১০): `node start.js --start-all -s`-ই এখন চালুর পথ — বিল্ড `package.json` `dist/`-এ কপি করে, লঞ্চার `distApi.main()` ডাকে; লাইভ বুট `LIVE_BOOT_STARTALL_OK`।
-- সার্ভার: `https://gpu.zombiecoder.my.id` ডাউন (Cloudflare ১০৩৩, ২০২৬-১২-০৭ থেকে) —
-  লাইভ-মডেল যাচাই আটকে আছে; কোড যাচাই ক্যানড প্রোভাইডারে চলে।
+- `api.js`: 4,655 lines. Total tests: **3,642 asserts, 0 fail, 67
+  files OK**.
+- Live boot: `LIVE_BOOT_STARTALL_OK`. Last push: Zombie-Coder
+  `8a8beff3` (sync 78) — Phase AS.
+- Start-all was fixed (2026-12-10): `node start.js --start-all -s`
+  is now the way to start — the build copies `package.json` into
+  `dist/` and the launcher calls `distApi.main()`; live boot
+  `LIVE_BOOT_STARTALL_OK`.
+- Phase AT (service groups — in this tree, not yet pushed):
+  `lib/service-mapping.js` defines the audio/video/image services;
+  `service_groups` + `service_models` in the DB; audio/video
+  routes and the image media gate read the mapping only; admin
+  routes list/map/unmap; proof 42/42 + frontend-shape check
+  (fetch + FormData) all pass.
+- Server: `https://gpu.zombiecoder.my.id` down (Cloudflare 1033,
+  since 2026-12-07) — live-model verification is blocked; code
+  verification runs on canned providers.
 
-## ১১. খোলা বিষয় (সিদ্ধান্ত ভাইয়ার)
+## 11. Open items (his decisions)
 
-- UDS — বাঁধবে, নাকি জেনারেটেড `mcp-config` থেকে সরাবে। UDS ডিফল্ট বন্ধ;
-  MCP-over-UDS এখনো ওয়্যার হয়নি (প্রতিটা লাইনে `-32601` ফেরে)।
-- অটো-SSOT #28 — refresh/regenerate এন্ডপয়েন্ট নেই (ইচ্ছে করেই, আংশিক)।
-- লাইভ মডেল গেট — `CUSTOM_PROVIDER_1_KEY` ভাইয়া নিজে `.env`-এ বসাবেন।
-- এক্সটেনশন বনাম গেটওয়ে — পারসোনা/SSOT/সিলেবাস/মেমরির মালিক কে।
-- অ্যাডমিন প্যানেল #90/#91 — `public/admin.html` ডেড কোড, ওয়্যার হয়নি।
-- ব্রিজ OS-এন্ট্রি নীতি — মোছা হয়েছে (২০২৬-১২-১০): ব্রিজ নেই, `spawnLlamaServer()`-ও নেই।
-- GitHub-এ ৩৫৫টা stale ফাইল — মোছার স্ক্রিপ্ট তৈরি ও যাচাই করা
-  (`cleanup-github-stale.sh`), ভাইয়ার মেশিনে চলবে, পুশ করে না।
+- UDS — bind it, or remove it from the generated `mcp-config`.
+  UDS is off by default; MCP-over-UDS is still not wired (every
+  line returns `-32601`).
+- Auto-SSOT #28 — no refresh/regenerate endpoint (deliberate,
+  partial).
+- Live model gate — `CUSTOM_PROVIDER_1_KEY` goes in `.env` by him.
+- Extension vs gateway — who owns persona/SSOT/syllabus/memory.
+- Admin panel #90/#91 — `public/admin.html` dead code, not wired.
+- Bridge OS-entry policy — removed (2026-12-10): no bridge, no
+  `spawnLlamaServer()`.
+- 355 stale files on GitHub — a deletion script is built and
+  verified (`cleanup-github-stale.sh`); it runs on his machine and
+  does not push. (Plus 3 bridge files found after the bridge push:
+  358 in total.)
 
-## ১২. এই রেপোর নিয়ম (এখন থেকে)
+## 12. Rules of this repo (from now on)
 
-- কাজ থাকে Zombie-Coder-এ। এই `zombie` রেপোতে আসে শুধু **১০০% নিশ্চিত**
-  জিনিস — গার্বেজ ডকুমেন্ট নয়, কাজের-স্তরের (activity-level) ডকুমেন্ট নয়।
-- এই রেপোতে ডকুমেন্ট শুধু `document/`-এ (৪টা), রুটে শুধু `README.md`।
+- Work stays in Zombie-Coder. Only **100% confirmed** things come
+  into this `zombie` repo — no garbage documents, no
+  activity-level documents.
+- Documents in this repo only in `document/` (4), root keeps only
+  `README.md`.

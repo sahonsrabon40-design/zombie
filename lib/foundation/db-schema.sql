@@ -93,3 +93,27 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL,
   revoked INTEGER DEFAULT 0
 );
+
+-- Service groups (Phase AT): which models serve which non-chat
+-- service (audio / video / image). The mapping is the routing truth;
+-- routes never branch on a provider or model name. service_groups is
+-- the seed from lib/service-mapping.js; service_models holds the
+-- mappings. source 'seed' rows are fed from evidence (image:
+-- supports_media = 1) and reconciled at boot; source 'admin' rows
+-- are made through the admin route and the sync never removes them.
+CREATE TABLE IF NOT EXISTS service_groups (
+  service TEXT PRIMARY KEY,
+  description TEXT NOT NULL DEFAULT '',
+  params TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS service_models (
+  service TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'seed',
+  created_at INTEGER DEFAULT 0,
+  updated_at INTEGER DEFAULT 0,
+  PRIMARY KEY (service, provider, model)
+);
