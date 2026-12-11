@@ -79,7 +79,10 @@ CREATE TABLE IF NOT EXISTS models (
 -- password_hash (scrypt, never returned by any route), and
 -- must_change_password (1 while a seeded default password is active).
 -- Existing databases get the columns from modules/auth/auth.js
--- ensureUserColumns; this file is the fresh-DB shape.
+-- ensureUserColumns; this file is the fresh-DB shape. The unique
+-- email index is also created by ensureUserColumns, NOT here: this
+-- file runs before that migration, and indexing users(email) would
+-- crash boot on a pre-AY database that has no email column yet.
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -92,8 +95,6 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL DEFAULT '',
   must_change_password INTEGER NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email
-  ON users(email) WHERE email <> '';
 
 -- Chat conversations (Phase AY): a user's chat threads, stored
 -- server-side per user so they survive a browser change and an admin

@@ -36,7 +36,7 @@
 // Run: node tests/test-phase-ay.js
 "use strict";
 
-const { execFileSync } = require("child_process");
+const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -484,6 +484,82 @@ async function mainTest() {
   const dry = execFileSync("bash", [setupPath, "--dry-run"], { encoding: "utf8" });
   check("setup dry-run ok + plan", dry.includes("SETUP_DRY_RUN_OK") && dry.includes("PLAN"));
   check("setup dry-run changed nothing", fs.existsSync(caddyLocal) === caddyLocalBefore);
+
+  // ── l. Upgrade boot on a pre-AY database ────────────────────
+  // A database created before email/password login has a users
+  // table with no email column. Boot must migrate it in place
+  // (ensureUserColumns) instead of crashing in the schema step,
+  // seed the default admin, and preserve existing rows.
+  const upRoot = fs.mkdtempSync(path.join(os.tmpdir(), "zc-phase-ay-up-root-"));
+  const upData = fs.mkdtempSync(path.join(os.tmpdir(), "zc-phase-ay-up-data-"));
+  const upDbPath = path.join(upData, "models.db");
+  const preDb = new DatabaseSync(upDbPath);
+  preDb.exec("CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL," +
+    " api_key_hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'user'," +
+    " enabled INTEGER DEFAULT 1, created_at INTEGER DEFAULT 0," +
+    " last_used_at INTEGER DEFAULT 0)");
+  preDb.prepare("INSERT INTO users (id, name, api_key_hash, role) VALUES (?, ?, ?, ?)")
+    .run("pre-ay-user", "Pre AY User", "pre-ay-key-hash", "user");
+  preDb.close();
+  const upPort = 5077;
+  const child = spawn(process.execPath, [path.join(__dirname, "..", "api.js")], {
+    env: Object.assign({}, process.env, {
+      PORT: String(upPort),
+      BIND_HOST: "127.0.0.1",
+      APP_ROOT: upRoot,
+      DATA_DIR: upData,
+      DB_SQLITE_PATH: upDbPath,
+      ADMIN_EMAIL: "ay-up-admin@example.com",
+      ADMIN_PASSWORD: "ay-up-admin-pass",
+      DEFAULT_USER_EMAIL: "ay-up-user@example.com",
+      DEFAULT_USER_PASSWORD: "ay-up-user-pass",
+      CUSTOM_PROVIDER_1_URL: "http://127.0.0.1:9/v1",
+      CUSTOM_PROVIDER_1_MODELS: REAL_MODEL,
+      CUSTOM_PROVIDER_2_URL: "http://127.0.0.1:9/v1",
+      CUSTOM_PROVIDER_2_MODELS: REAL_MODEL,
+      GROQ_BASE: "http://127.0.0.1:9/v1",
+      GEMINI_BASE: "http://127.0.0.1:9",
+      OLLAMA_BASE: "http://127.0.0.1:9",
+      OLLAMA_CLOUD_BASE: "http://127.0.0.1:9",
+      WEB_SEARCH_URL: "http://127.0.0.1:9/html/",
+    }),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let childLog = "";
+  child.stdout.on("data", (d) => { childLog += d; });
+  child.stderr.on("data", (d) => { childLog += d; });
+  let upHealth = 0;
+  for (let i = 0; i < 50 && upHealth !== 200; i++) {
+    await sleep(200);
+    try {
+      const r = await fetch("http://127.0.0.1:" + upPort + "/health");
+      upHealth = r.status;
+      await r.text();
+    } catch (_) { /* not up yet */ }
+    if (child.exitCode !== null) break;
+  }
+  check("upgrade boot on pre-AY DB reaches health", upHealth === 200,
+    "health=" + upHealth + " exit=" + child.exitCode + " log tail: " + childLog.slice(-300));
+  let upLogin = { status: 0, body: {} };
+  if (upHealth === 200) {
+    const r = await fetch("http://127.0.0.1:" + upPort + "/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "ay-up-admin@example.com", password: "ay-up-admin-pass" }),
+    });
+    upLogin = { status: r.status, body: parse(await r.text()) };
+  }
+  check("seeded admin logs in on upgraded DB",
+    upLogin.status === 200 && !!upLogin.body.user && upLogin.body.user.role === "admin",
+    upLogin.status + " " + JSON.stringify(upLogin.body).slice(0, 200));
+  child.kill("SIGTERM");
+  await sleep(300);
+  const postDb = new DatabaseSync(upDbPath, { readOnly: true });
+  const upCols = postDb.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  const preRow = postDb.prepare("SELECT id, email FROM users WHERE id = ?").get("pre-ay-user");
+  postDb.close();
+  check("migration added email column in place", upCols.includes("email"), upCols.join(","));
+  check("pre-AY user row preserved", !!preRow && preRow.email === "", JSON.stringify(preRow));
 
   server.close();
   canned.close();

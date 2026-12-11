@@ -610,7 +610,7 @@ same multipart a browser sends).
 ## Verifying the whole system
 
 ```bash
-bash tools/run-all-tests.sh   # counted suite: 3,954 asserts, 0 fail, 70 files OK
+bash tools/run-all-tests.sh   # counted suite: 3,958 asserts, 0 fail, 70 files OK
 node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
 ```
 
