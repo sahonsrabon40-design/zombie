@@ -75,6 +75,11 @@ CREATE TABLE IF NOT EXISTS models (
 
 -- users table (Phase M, P0 gaps #120-123): api keys are stored as
 -- SHA-256 hashes only, never plaintext. A key is shown once, at creation.
+-- Phase AY adds human email+password login: email (unique when set),
+-- password_hash (scrypt, never returned by any route), and
+-- must_change_password (1 while a seeded default password is active).
+-- Existing databases get the columns from modules/auth/auth.js
+-- ensureUserColumns; this file is the fresh-DB shape.
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -82,8 +87,38 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   enabled INTEGER DEFAULT 1,
   created_at INTEGER DEFAULT 0,
-  last_used_at INTEGER DEFAULT 0
+  last_used_at INTEGER DEFAULT 0,
+  email TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL DEFAULT '',
+  must_change_password INTEGER NOT NULL DEFAULT 0
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email
+  ON users(email) WHERE email <> '';
+
+-- Chat conversations (Phase AY): a user's chat threads, stored
+-- server-side per user so they survive a browser change and an admin
+-- can list/view/delete them. Messages are rows, not a JSON blob, so
+-- ownership and deletion stay exact. Content is the message text
+-- (media parts are stored as their text placeholder, never base64).
+CREATE TABLE IF NOT EXISTS chat_conversations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  created_at INTEGER DEFAULT 0,
+  updated_at INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_conversations_user
+  ON chat_conversations(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user',
+  content TEXT NOT NULL DEFAULT '',
+  created_at INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
+  ON chat_messages(conversation_id, id ASC);
 
 -- sessions table (Phase M): random tokens with an expiry; logout revokes.
 CREATE TABLE IF NOT EXISTS sessions (

@@ -44,7 +44,7 @@
 | `public/` (3) | Static shells served at `GET /chat` and `GET /admin` (thin HTML, all features API-based) |
 | `scripts/` (28) | Install/verify/build scripts |
 | `skills/` (3) | Skill data + `skills.db` |
-| `tests/` (63) | Counted suite — 3,862 asserts, 0 fail, 69 files OK (+ 9 no-counter files: 5 provider/models + AR + AV + AW + AX) |
+| `tests/` (63) | Counted suite — 3,954 asserts, 0 fail, 70 files OK (+ 8 no-counter files: 5 provider/models + AR + AV + AW; AY 92 inside counters) |
 | `tools/` (42) | Live-boot checks, test runner, checkers |
 | `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
 | `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |

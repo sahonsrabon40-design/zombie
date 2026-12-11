@@ -48,13 +48,17 @@
 
         <!-- Topbar Login & Registration Popup Triggers -->
         <div class="hidden sm:flex items-center gap-2 shrink-0">
+          <a id="topbar-chat-link" href="/chat" class="inline-flex items-center justify-center gap-1.5 rounded-none border border-light-outline-variant px-5 py-2.5 font-label text-label-lg text-light-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat</span>
+            <span>Chat</span>
+          </a>
           <button id="topbar-login-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="openAuthModal(&#39;login&#39;)" class="inline-flex items-center justify-center gap-1.5 rounded-none bg-light-secondary text-light-on-secondary px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-obsidian-elevated focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-secondary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
             <span data-design-text-token="label-lg">Login</span>
           </button>
           <button id="topbar-register-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openAuthModal(&#39;register&#39;)" class="inline-flex items-center justify-center gap-1.5 rounded-none bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">person_add</span>
-            <span data-design-text-token="label-lg">Register</span>
+            <span data-design-text-token="label-lg">Registration</span>
           </button>
         </div>
 
@@ -77,7 +81,7 @@
         </nav>
         <div class="grid grid-cols-2 gap-2 pt-2 border-t border-light-outline-variant sm:hidden">
           <button type="button" onclick="closeMobileMenu(); openAuthModal(&#39;login&#39;)" class="rounded-none bg-light-secondary text-light-on-secondary px-4 py-2.5 font-label text-label-lg"><span data-design-text-token="label-lg">Login</span></button>
-          <button type="button" onclick="closeMobileMenu(); openAuthModal(&#39;register&#39;)" class="rounded-none bg-light-primary text-light-on-primary px-4 py-2.5 font-label text-label-lg"><span data-design-text-token="label-lg">Register</span></button>
+          <button type="button" onclick="closeMobileMenu(); openAuthModal(&#39;register&#39;)" class="rounded-none bg-light-primary text-light-on-primary px-4 py-2.5 font-label text-label-lg"><span data-design-text-token="label-lg">Registration</span></button>
         </div>
       </div>
     </header>
@@ -864,7 +868,7 @@
               <div class="flex items-center justify-between gap-3">
                 <div>
                   <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Zombie Coder Login</h3>
-                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Enter your API key to sign in</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sign in with email and password, or with your API key</p>
                 </div>
                 <button type="button" onclick="openAuthModal(&#39;login&#39;)" class="rounded-none bg-light-surface-container border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-primary hover:bg-light-surface-container-high">
                   <span data-design-text-token="label-sm">Open Popup</span>
@@ -872,9 +876,17 @@
               </div>
 
               <form onsubmit="handleLoginSubmit(event, &#39;inline-login-status&#39;)" class="flex flex-col gap-4">
-                <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
-                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">API Key</span>
-                  <input type="password" name="api_key" required placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">Email</span>
+                  <input type="email" name="email" placeholder="you@example.com" autocomplete="username" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">Password</span>
+                  <input type="password" name="password" placeholder="Your password" autocomplete="current-password" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">API Key (optional, instead of email)</span>
+                  <input type="password" name="api_key" placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
 
                 
@@ -1027,9 +1039,17 @@
 
     <!-- Modal Login Form (ONLY Phone Number, Gmail, Password) -->
     <form id="modal-login-form" onsubmit="handleLoginSubmit(event, &#39;modal-login-status&#39;)" class="flex flex-col gap-4">
-      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
-                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">API Key</span>
-                  <input type="password" name="api_key" required placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">Email</span>
+                  <input type="email" name="email" placeholder="you@example.com" autocomplete="username" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">Password</span>
+                  <input type="password" name="password" placeholder="Your password" autocomplete="current-password" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="font-label text-label-lg text-light-on-surface">API Key (optional, instead of email)</span>
+                  <input type="password" name="api_key" placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
 
       
@@ -1062,7 +1082,7 @@
       <p id="modal-register-status" class="hidden font-body text-body-sm rounded-none px-3 py-2"></p>
 
       <button type="submit" class="mt-2 w-full rounded-none bg-light-primary text-light-on-primary px-6 py-3 font-label text-label-lg hover:bg-light-primary-container transition-colors">
-        <span data-design-text-token="label-lg">Register</span>
+        <span data-design-text-token="label-lg">Registration</span>
       </button>
     </form>
   </dialog>
@@ -1143,33 +1163,52 @@
     function handleLoginSubmit(event, statusId) {
       event.preventDefault();
       var form = event.target;
-      var apiKey = form.api_key.value.trim();
-      if (!apiKey) {
-        showStatus(statusId, 'Please paste your API key.', true);
+      var email = form.email ? form.email.value.trim() : '';
+      var password = form.password ? form.password.value : '';
+      var apiKey = form.api_key ? form.api_key.value.trim() : '';
+      var url;
+      var payload;
+      if (email || password) {
+        if (!email || !password) {
+          showStatus(statusId, 'Please enter your email and password.', true);
+          return;
+        }
+        url = '/api/auth/login';
+        payload = { email: email, password: password };
+      } else if (apiKey) {
+        url = '/api/auth/verify';
+        payload = { api_key: apiKey };
+      } else {
+        showStatus(statusId, 'Please enter your email and password, or paste your API key.', true);
         return;
       }
       showStatus(statusId, 'Signing in...', false);
-      fetch('/api/auth/verify', {
+      fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ api_key: apiKey })
+        body: JSON.stringify(payload)
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           return { status: res.status, data: data };
         });
       }).then(function (out) {
         if (out.status === 200 && out.data && out.data.ok) {
-          // The API key is exchanged ONCE for a 24h session token; the
-          // key itself is never stored in the browser.
+          // The credential is exchanged ONCE for a 24h session token;
+          // neither password nor API key is stored in the browser.
           zcHomeSetToken(out.data.token);
           form.reset();
           closeAuthModal();
-          zcHomeApplyLoggedIn(out.data.user);
-          showStatus(statusId, 'Signed in. Your session lasts 24 hours.', false);
+          var target = out.data.redirect ||
+            (out.data.user && out.data.user.role === 'admin' ? '/admin' : '/chat');
+          window.location.href = target;
+          return;
+        }
+        if (out.status === 429) {
+          showStatus(statusId, 'Too many login attempts. Wait a few minutes and try again.', true);
           return;
         }
         if (out.status === 401) {
-          showStatus(statusId, 'Invalid API key. Check the key and try again.', true);
+          showStatus(statusId, 'Invalid email/password or API key. Check and try again.', true);
           return;
         }
         showStatus(statusId, (out.data && out.data.error) || 'Sign-in failed. Try again.', true);
@@ -1276,10 +1315,11 @@
       var loginBtn = document.getElementById('topbar-login-btn');
       var regBtn = document.getElementById('topbar-register-btn');
       var label = user && user.name ? (user.name + ' (id ' + user.id + ')') : 'Logged in';
+      var homeTarget = user && user.role === 'admin' ? '/admin' : '/chat';
       if (loginBtn) {
-        loginBtn.textContent = 'Open chat';
-        if (loginBtn.tagName === 'A') loginBtn.href = '/chat';
-        else loginBtn.onclick = function () { window.location.href = '/chat'; };
+        loginBtn.textContent = user && user.role === 'admin' ? 'Open admin' : 'Open chat';
+        if (loginBtn.tagName === 'A') loginBtn.href = homeTarget;
+        else loginBtn.onclick = function () { window.location.href = homeTarget; };
       }
       if (regBtn) {
         regBtn.textContent = 'Log out';
@@ -1293,7 +1333,7 @@
         var span = document.createElement('span');
         span.textContent = 'Logged in as ' + label + '. ';
         var a = document.createElement('a');
-        a.href = '/chat'; a.textContent = 'Open chat \u2192'; a.className = 'underline';
+        a.href = homeTarget; a.textContent = (user && user.role === 'admin' ? 'Open admin' : 'Open chat') + ' \u2192'; a.className = 'underline';
         st.appendChild(span); st.appendChild(a);
       }
     }

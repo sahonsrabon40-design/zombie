@@ -5,7 +5,7 @@
 // call is ever made.
 // Proves:
 //   a. GET / Accept negotiation: text/html -> the landing page (API-key
-//      login form, no fake success text, no phone/password fields);
+//      login form, no fake success text, email+password since AY);
 //      application/json -> the existing JSON index (endpoints list);
 //      */* and text/plain -> JSON (HTML only for text/html).
 //   b. Login/register flow (the calls the home page makes): register
@@ -230,7 +230,7 @@ async function mainTest() {
   check("home login form takes an API key", homeHtml.text.includes('name="api_key"') && homeHtml.text.includes("/api/auth/verify"), "api-key form missing");
   check("home register form takes name+contact", homeHtml.text.includes("/api/auth/register") && homeHtml.text.includes('name="gmail"'), "register form missing");
   check("home page has no fake success text", !homeHtml.text.includes("Welcome back to Zombie Coder") && !homeHtml.text.includes("Account created for"), "fake text present");
-  check("home page has no phone/password fields", !homeHtml.text.includes('name="phone"') && !homeHtml.text.includes('name="password"') && !homeHtml.text.includes("confirmPassword"), "dead fields present");
+  check("home page has email+password login, no phone fields (Phase AY)", !homeHtml.text.includes('name="phone"') && homeHtml.text.includes('name="email"') && homeHtml.text.includes('name="password"') && homeHtml.text.includes("/api/auth/login") && !homeHtml.text.includes("confirmPassword"), "login fields wrong");
   check("home page wires the session token", homeHtml.text.includes("zc_session_token") && homeHtml.text.includes("zcHomeApplyLoggedIn"), "session wiring missing");
 
   const homeJson = await req("GET", "/", { headers: { accept: "application/json" } });

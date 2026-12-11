@@ -43,7 +43,7 @@
 const { DEFAULTS } = require("../../lib/env");
 const { encryptSecret, decryptSecret } = require("../../lib/secret-store");
 const { listModels } = require("../index");
-const { BUILTINS } = require("../defaults");
+const { BUILTINS, builtinConfig } = require("../defaults");
 const custom = require("../custom");
 const {
   providerRequiresKey,
@@ -255,13 +255,26 @@ function rowToProvider(row) {
 // decrypted DB key, falling back to the env key for env-mirrored rows.
 // A socket-only provider gets the "http://localhost" placeholder baseUrl
 // because the transport needs a URL to parse; the socket carries the host.
+// Phase AY: an env provider's DB row carries no base URL (env is its
+// SSOT), so sync/test probes must resolve it from env — the same
+// resolver configForId uses — instead of probing a placeholder.
+function envBaseUrlForId(id, env) {
+  const source = env || process.env;
+  if (custom.isCustomId(id)) {
+    const cfg = custom.fromEnv(id, source);
+    return cfg && cfg.baseUrl ? cfg.baseUrl : "";
+  }
+  const builtin = builtinConfig(id, source);
+  return builtin && builtin.baseUrl ? builtin.baseUrl : "";
+}
+
 function rowToConfig(row, env) {
   const p = rowToProvider(row);
   return {
     id: p.id,
     name: p.name,
     type: p.type,
-    baseUrl: p.baseUrl || "http://localhost",
+    baseUrl: p.baseUrl || envBaseUrlForId(p.id, env) || "http://localhost",
     socketPath: p.socketPath,
     key: decryptSecret(row.api_key || "") || envKeyForId(p.id, env),
     enabled: p.enabled,

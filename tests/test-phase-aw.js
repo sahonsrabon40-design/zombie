@@ -304,7 +304,7 @@ async function mainTest() {
   // ─── b. Frontend pages ───────────────────────────────────────
   const chatPage = await req("GET", "/chat", {});
   check("GET /chat 200 html", chatPage.status === 200 && /text\/html/.test(chatPage.headers.get("content-type") || ""), chatPage.status + " " + (chatPage.headers.get("content-type") || ""));
-  check("chat page wires userId", chatPage.text.includes("settingUserIdInput") && chatPage.text.includes("userId") && chatPage.text.includes("user: (state.profile && state.profile.userId)"), "userId wiring missing");
+  check("chat page wires userId (AX/AY: authUser id + conversation_id)", chatPage.text.includes("requestPayload.user = String(state.authUser.id)") && chatPage.text.includes("requestPayload.conversation_id = thread.id"), "userId wiring missing");
   check("chat page has no personal defaults", !chatPage.text.includes("sahonsrabon03@gmail.com") && !chatPage.text.includes("sahon os"), "personal default leaked");
   const chatPageQ = await req("GET", "/chat?userId=u_test_123", {});
   check("GET /chat?userId= 200", chatPageQ.status === 200, chatPageQ.status + "");

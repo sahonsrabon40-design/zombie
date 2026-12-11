@@ -696,14 +696,14 @@ function saveThreadsQuietly() {
 }
 
 async function restoreServerThreads() {
-  // Local-only: threads live in this browser (localStorage). This gateway
-  // keeps no server-side conversation rows, so there is nothing to
-  // restore from the server.
+  // Phase AY: server-side conversations restore/sync runs in the
+  // ayChatSync script at the end of this page (/api/chat/conversations,
+  // scoped to the signed-in user). localStorage is the offline cache.
   return;
 }
 async function loadChatBootstrap() {
-  // Local-only bootstrap: threads and projects live in this browser.
-  // The gateway keeps no server-side conversation rows.
+  // Threads/projects bootstrap from localStorage; Phase AY then
+  // restores server-side conversations over them (ayChatSync).
   let raw = null;
   try { raw = localStorage.getItem(zcScopedKey('zc_projects')); } catch (_) {}
   try { state.projects = raw ? JSON.parse(raw) : []; } catch (_) { state.projects = []; }
@@ -2948,7 +2948,115 @@ function repeatBrowserSearch(query, engine) {
 }
 function toggleCanvas(){
  const panel=document.getElementById('canvasPanel'),editor=document.getElementById('canvasEditor');panel.classList.remove('hidden');
- if(!editor.value)editor.value=localStorage.getItem(STORAGE.CANVAS)||'<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;padding:24px;line-height:1.6}</style></head><body><h1>Hello from Canvas</h1><p>Edit this HTML or ask AI to build something here.</p></body></html>';
+ if(!editor.value)editor.value=localStorage.getItem(STORAGE.CANVAS)||'<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;padding:24px;line-height:1.6}</style></head><body><h1>Hello from Canvas</h1><p>Edit this HTML or ask AI to build something here.</p><script>
+  // ── Phase AY: server-side per-user conversations + model preselect.
+  // Threads sync to /api/chat/conversations (scoped to the signed-in
+  // user) and restore from there, so a user's chats survive a browser
+  // change. localStorage stays as the offline cache. Web search
+  // already runs through the gateway (POST /api/input, Phase AX).
+  (function ayChatSync() {
+    var syncedHash = {};
+    function token() {
+      try { return sessionStorage.getItem('zc_session_token') || ''; } catch (_) { return ''; }
+    }
+    function headers() {
+      return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() };
+    }
+    function threadHash(t) {
+      try { return t.id + ':' + (t.messages || []).length + ':' + JSON.stringify(t.messages || []).length; }
+      catch (_) { return t.id; }
+    }
+    async function restoreFromServer() {
+      if (!token() || typeof state === 'undefined' || !Array.isArray(state.threads)) return;
+      try {
+        var res = await fetch('/api/chat/conversations', { headers: headers() });
+        if (!res.ok) return;
+        var data = await res.json().catch(function () { return {}; });
+        var changed = false;
+        for (var c of (data.conversations || [])) {
+          var local = state.threads.find(function (t) { return t.id === c.id; });
+          if (local && (local.messages || []).length >= (c.messageCount || 0)) continue;
+          var detailRes = await fetch('/api/chat/conversations/' + encodeURIComponent(c.id), { headers: headers() });
+          if (!detailRes.ok) continue;
+          var detail = await detailRes.json().catch(function () { return {}; });
+          var messages = (detail.messages || []).map(function (m) {
+            return { role: m.role, content: m.content };
+          });
+          if (local) { local.messages = messages; local.title = c.title || local.title; }
+          else {
+            state.threads.unshift({
+              id: c.id, title: c.title || 'Chat',
+              createdAt: new Date(c.createdAt || Date.now()).toISOString(),
+              messages: messages,
+            });
+          }
+          changed = true;
+        }
+        if (changed) {
+          if (typeof saveThreadsToStorage === 'function') saveThreadsToStorage();
+          if (typeof renderThreads === 'function') renderThreads();
+        }
+      } catch (_) { }
+    }
+    async function pushToServer() {
+      if (!token() || typeof state === 'undefined' || !Array.isArray(state.threads)) return;
+      for (var t of state.threads) {
+        if (!t || !t.id || !(t.messages || []).length) continue;
+        var hash = threadHash(t);
+        if (syncedHash[t.id] === hash) continue;
+        try {
+          var res = await fetch('/api/chat/conversations/' + encodeURIComponent(t.id), {
+            method: 'PUT', headers: headers(),
+            body: JSON.stringify({
+              title: t.title || 'Chat',
+              model: (state.config && state.config.activeModel) || '',
+              messages: (t.messages || [])
+                .filter(function (m) { return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content; })
+                .map(function (m) { return { role: m.role, content: m.content }; }),
+            }),
+          });
+          if (res.ok) syncedHash[t.id] = hash;
+          else if (res.status === 404) {
+            var created = await fetch('/api/chat/conversations', {
+              method: 'POST', headers: headers(),
+              body: JSON.stringify({
+                id: t.id, title: t.title || 'Chat',
+                model: (state.config && state.config.activeModel) || '',
+                messages: (t.messages || [])
+                  .filter(function (m) { return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content; })
+                  .map(function (m) { return { role: m.role, content: m.content }; }),
+              }),
+            });
+            if (created.ok) syncedHash[t.id] = hash;
+          }
+        } catch (_) { }
+      }
+    }
+    function preselectModel() {
+      try {
+        var wanted = new URLSearchParams(location.search).get('model');
+        if (!wanted || typeof state === 'undefined' || !state.config) return;
+        state.config.activeModel = wanted;
+        var label = document.getElementById('activeModelLabel');
+        if (label) label.textContent = wanted;
+        if (typeof persistConfigSafely === 'function') persistConfigSafely();
+        if (typeof renderModelDropdown === 'function') renderModelDropdown();
+      } catch (_) { }
+    }
+    var tries = 0;
+    var bootTimer = setInterval(function () {
+      tries += 1;
+      preselectModel();
+      if (token()) { restoreFromServer(); clearInterval(bootTimer); }
+      if (tries > 20) clearInterval(bootTimer);
+    }, 1000);
+    setInterval(pushToServer, 15000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) pushToServer();
+    });
+  })();
+</script>
+</body></html>';
  if(!editor.dataset.bound){
    editor.addEventListener('input',()=>{
      localStorage.setItem(STORAGE.CANVAS,editor.value);

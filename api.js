@@ -95,7 +95,7 @@ const {
   BUILTIN_TOOLS,
 } = require("./modules/tool-loop/tool-loop");
 // Phase M: auth (P0 gaps #120-123) — users, api keys, sessions.
-const { createAuth } = require("./modules/auth/auth");
+const { createAuth, createLoginLimiter } = require("./modules/auth/auth");
 // Phase N: provider fallback + health ledger + rate-limit state (P1 gaps
 // #14, #15, #21, #77, #78, #127).
 const { createProviderHealth, resolveAllProviders } = require("./provider/provider-health/provider-health");
@@ -762,19 +762,22 @@ async function callModel(agentId, messages, counter, tools, opts) {
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  // Phase AT: the media gate. When the request carries image/audio
-  // parts, only providers whose model is mapped to the "image"
-  // service may serve it — the service mapping is the routing truth
-  // (lib/service-mapping.js), fed by the supports_media evidence at
-  // boot. A provider that cannot take media must never receive one
-  // (the provider would strip it and the client would never know its
-  // image was dropped). No mapped model -> a clear media-not-supported
-  // failure, not a silent strip.
+  // Phase AT media gate, Phase AY fallback: when the request
+  // carries image/audio parts, providers whose model is mapped to
+  // the "image" service serve it with the parts intact. With no
+  // mapped candidate the turn still completes — media parts become
+  // honest text placeholders, never a silent strip, never a 400.
   let candidates = resolveAllProviders(rows);
   if (opts && opts.mediaRequired) {
-    candidates = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
-    if (candidates.length === 0) {
-      return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
+    const mapped = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
+    if (mapped.length > 0) {
+      candidates = mapped;
+    } else if (candidates.length > 0) {
+      // Phase AY: no image mapping — complete anyway, honestly. The
+      // media parts become text placeholders (mediaPlaceholderMessages)
+      // so the model answers about what it cannot see instead of the
+      // gateway refusing the whole turn.
+      messages = mediaPlaceholderMessages(messages);
     }
   }
   if (candidates.length === 0) {
@@ -931,14 +934,18 @@ async function callModelStream(agentId, messages, counter, tools, onToken, opts)
       "SELECT provider, name, api_model, priority FROM models WHERE name = ? AND enabled = 1"
     )
     .all(resolved.model);
-  // Phase AT: the same media gate as callModel — a streaming call
-  // must not send image/audio parts to a model that is not mapped to
-  // the "image" service (lib/service-mapping.js).
+  // Phase AT/AY: the same media gate + honest fallback as callModel.
   let candidates = resolveAllProviders(rows);
   if (opts && opts.mediaRequired) {
-    candidates = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
-    if (candidates.length === 0) {
-      return { ok: false, reason: "media-not-supported", agentId, callsUsed: counter.callsUsed };
+    const mapped = candidates.filter((c) => isModelMapped(state.db, "image", c.provider, resolved.model));
+    if (mapped.length > 0) {
+      candidates = mapped;
+    } else if (candidates.length > 0) {
+      // Phase AY: no image mapping — complete anyway, honestly. The
+      // media parts become text placeholders (mediaPlaceholderMessages)
+      // so the model answers about what it cannot see instead of the
+      // gateway refusing the whole turn.
+      messages = mediaPlaceholderMessages(messages);
     }
   }
   if (candidates.length === 0) {
@@ -1222,6 +1229,29 @@ function messageHasMedia(m) {
   return m.content.some((p) => p && (p.type === "image_url" || p.type === "input_audio"));
 }
 
+// Phase AY: when NO provider serving the resolved model is mapped to
+// the image service, the request still goes to completion (operator
+// direction) — but the media part itself never reaches a model that
+// cannot take it. Each media part becomes an honest text placeholder
+// the model can see and answer about truthfully ("I cannot see the
+// attached image"), instead of a silent provider-side strip or a
+// hard 400. When a mapped candidate exists the parts travel intact.
+function mediaPlaceholderMessages(messages) {
+  return (Array.isArray(messages) ? messages : []).map((m) => {
+    if (!m || !Array.isArray(m.content)) return m;
+    const content = m.content.map((part) => {
+      if (part && part.type === "image_url") {
+        return { type: "text", text: "[image attached — no image model is mapped to the image service, so you cannot see this image; say so honestly if asked about it]" };
+      }
+      if (part && part.type === "input_audio") {
+        return { type: "text", text: "[audio attached — no audio model is mapped to the audio service, so you cannot hear this audio; say so honestly if asked about it]" };
+      }
+      return part;
+    });
+    return { ...m, content };
+  });
+}
+
 // Usage when the provider reports none: prompt tokens from the messages
 // actually sent (callModel reports the estimate), completion tokens from
 // the answer text. The estimator is modules/system-prompt.js
@@ -1267,21 +1297,36 @@ function resolveModelRow(realName) {
   }
 }
 
-// Phase AT: service lookup for the audio/video routes. The route asks
-// the service mapping (lib/service-mapping.js) which models are mapped
-// to the service, by the service's parameters (the client's model
-// alias, when given) — never a provider id or a capability flag.
+// Phase AT service lookup, Phase AY fallback. The route asks the
+// service mapping (lib/service-mapping.js) which models are mapped
+// to the service — never a provider id or a capability flag.
 // Returns {ok:true, provider, model} when a model is mapped (the
-// caller then fails closed on the missing adapter — no audio/video
-// adapter exists yet), or {ok:false, status, code, type, message,
-// param} for the OpenAI-shaped error the route sends. A service with
-// no mapped model says so directly: 501 "no model is mapped to the
-// <service> service". There is no fallback to an unmapped model.
+// caller then fails closed on the missing adapter), or
+// {ok:false, noMapping:true, alias} when the service has NO mapped
+// model: Phase AY sends those requests through the normal chat loop
+// and answers honestly (mapped:false, fallback:"chat-completion") —
+// never fake audio/video bytes, never a bare 501. An asked alias
+// that does not exist is still 404, and an asked model that is not
+// mapped to a NON-empty service is still 400: the fallback never
+// silently substitutes a different model for an asked one.
 function resolveServiceRoute(service, modelAlias) {
   const found = resolveServiceModel(state.db, service, { modelAlias: modelAlias || "" });
   if (found.ok) return { ok: true, provider: found.provider, model: found.model };
   if (found.reason === "no-service-model") {
-    return { ok: false, status: 501, code: "not_implemented", type: "server_error", message: "no model is mapped to the " + service + " service", param: "model" };
+    const alias = typeof modelAlias === "string" ? modelAlias.trim() : "";
+    if (alias) {
+      let real = null;
+      try {
+        const row = state.db.prepare("SELECT model FROM agents WHERE alias = ?").get(alias);
+        real = row && row.model ? row.model : null;
+      } catch (_) {
+        real = null;
+      }
+      if (!real) {
+        return { ok: false, status: 404, code: "model_not_found", type: "invalid_request_error", message: "unknown model: " + alias, param: "model" };
+      }
+    }
+    return { ok: false, noMapping: true, service, alias };
   }
   if (found.reason === "unknown-model") {
     return { ok: false, status: 404, code: "model_not_found", type: "invalid_request_error", message: "unknown model: " + (modelAlias || ""), param: "model" };
@@ -1289,7 +1334,7 @@ function resolveServiceRoute(service, modelAlias) {
   if (found.reason === "model-not-mapped") {
     return { ok: false, status: 400, code: "invalid_request_error", type: "invalid_request_error", message: "model " + (modelAlias || "") + " is not mapped to the " + service + " service", param: "model" };
   }
-  return { ok: false, status: 501, code: "not_implemented", type: "server_error", message: "no model is mapped to the " + service + " service", param: "model" };
+  return { ok: false, noMapping: true, service, alias: modelAlias || "" };
 }
 
 // The model alias a client asked for on a service route, from a JSON
@@ -1314,6 +1359,77 @@ function serviceModelAlias(raw, contentType) {
   } catch (_) {
     return "";
   }
+}
+
+// The text/prompt a service request carries, for the Phase AY
+// chat-completion fallback: speech input, video prompt, or a
+// transcription prompt/text field (JSON or multipart). Empty string
+// when the request carries no text at all (e.g. a bare audio file).
+function serviceRequestText(raw, contentType) {
+  const ct = String(contentType || "");
+  const pick = (obj) => {
+    if (!obj || typeof obj !== "object") return "";
+    for (const key of ["prompt", "input", "text"]) {
+      if (typeof obj[key] === "string" && obj[key].trim()) return obj[key].trim();
+    }
+    return "";
+  };
+  if (ct.indexOf("multipart/form-data") !== -1) {
+    const boundary = parseBoundary(ct);
+    if (!boundary) return "";
+    try {
+      const parsed = parseMultipart(raw, boundary);
+      return pick(parsed.fields || {});
+    } catch (_) {
+      return "";
+    }
+  }
+  try {
+    return pick(JSON.parse(raw.toString("utf8")));
+  } catch (_) {
+    return "";
+  }
+}
+
+// Phase AY: no model mapped to the service -> run the request text
+// through the normal chat loop (handleChat, the one gate) and answer
+// with an honest JSON: mapped:false, fallback:"chat-completion", the
+// service name, and the model's answer. No audio/video bytes are
+// ever fabricated. If the model cannot answer, handleChat's honest
+// error is returned as-is — no hiding. The prompt tells the model
+// the truth about the missing mapping so its answer is honest too.
+async function handleServiceFallback(service, alias, text, user) {
+  const requestText = typeof text === "string" ? text.trim() : "";
+  const prompt = requestText
+    ? "No model is mapped to the " + service + " service on this gateway, so this " +
+      service + " request is being answered as a text chat completion instead. " +
+      "Do not pretend you produced audio or video. Answer the request in text, " +
+      "and say plainly that no " + service + " model is mapped. Request: " + requestText
+    : "No model is mapped to the " + service + " service on this gateway, and the " +
+      service + " request carried no text or prompt to answer. Reply in text, " +
+      "saying plainly that no " + service + " model is mapped and that you cannot " +
+      "process the uploaded media. Do not pretend you produced audio or video.";
+  const body = { messages: [{ role: "user", content: prompt }] };
+  if (alias) body.model = alias;
+  const usageCtx = { route: "service-fallback:" + service, userId: user ? user.id : "" };
+  const contextCtx = await resolveContextCtx(body, user);
+  const out = await handleChat(body, usageCtx, contextCtx, null);
+  if (out.status !== 200) return out;
+  const choice = out.body.choices && out.body.choices[0];
+  const answer = choice && choice.message ? choice.message.content : "";
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      mapped: false,
+      fallback: "chat-completion",
+      service,
+      model: out.body.model || alias || null,
+      answer,
+      choices: out.body.choices,
+      usage: out.body.usage,
+    },
+  };
 }
 
 // Phase Z: resolve [CALL:agent-id] markers in one answer (gap #39).
@@ -2401,6 +2517,134 @@ const GIT_SYNC_CONFIG_REASONS = new Set([
   "personas-remote-unsupported",
 ]);
 
+// Phase AY: login rate limiter (bounds from the env SSOT). Built
+// lazily so an embedded handler without boot still limits.
+function loginLimiter() {
+  if (!state.loginLimiter) {
+    state.loginLimiter = createLoginLimiter({
+      max: Number(process.env.LOGIN_RATE_LIMIT_MAX || DEFAULTS.LOGIN_RATE_LIMIT_MAX),
+      windowMs: Number(process.env.LOGIN_RATE_WINDOW_MS || DEFAULTS.LOGIN_RATE_WINDOW_MS),
+    });
+  }
+  return state.loginLimiter;
+}
+
+function roleRedirect(role) {
+  return role === "admin" ? "/admin" : "/chat";
+}
+
+function publicAuthUser(u) {
+  return {
+    id: u.id, name: u.name, email: u.email || null, role: u.role,
+    mustChangePassword: !!u.mustChangePassword,
+  };
+}
+
+// ── Phase AY: per-user chat conversations (server-side) ──────────
+// chat_conversations + chat_messages (db-schema.sql). A conversation
+// belongs to exactly one user; every read/write is scoped by that
+// user id (admins use the /api/admin/conversations routes). Another
+// user's conversation looks exactly like a missing one (404).
+function conversationRow(r, messageCount) {
+  return {
+    id: r.id, userId: r.user_id, title: r.title || "",
+    model: r.model || "", createdAt: r.created_at, updatedAt: r.updated_at,
+    messageCount: messageCount === undefined ? undefined : messageCount,
+  };
+}
+
+function ownConversation(userId, id) {
+  if (!state.db || !id) return null;
+  try {
+    return state.db.prepare(
+      "SELECT * FROM chat_conversations WHERE id = ? AND user_id = ?",
+    ).get(String(id), String(userId)) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function conversationMessages(id) {
+  return state.db.prepare(
+    "SELECT role, content, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY id ASC",
+  ).all(String(id)).map((m) => ({ role: m.role, content: m.content, createdAt: m.created_at }));
+}
+
+function cleanChatMessages(messages) {
+  const limit = sizeLimit("CHAT_MESSAGE_LIMIT");
+  const out = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || (m.role !== "user" && m.role !== "assistant" && m.role !== "system")) continue;
+    const content = typeof m.content === "string" ? m.content : messageText(m);
+    if (!content) continue;
+    out.push({ role: m.role, content: content.slice(0, 20000) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function saveConversation(userId, id, title, model, messages) {
+  const nowMs = Date.now();
+  const existing = ownConversation(userId, id);
+  if (!existing) {
+    const clash = state.db.prepare("SELECT user_id FROM chat_conversations WHERE id = ?").get(String(id));
+    if (clash) return { ok: false, reason: "conversation-not-found" };
+    state.db.prepare(
+      "INSERT INTO chat_conversations (id, user_id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(String(id), String(userId), String(title || "").slice(0, 200), String(model || "").slice(0, 200), nowMs, nowMs);
+  } else {
+    state.db.prepare(
+      "UPDATE chat_conversations SET title = ?, model = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+    ).run(
+      title === undefined ? existing.title : String(title || "").slice(0, 200),
+      model === undefined ? existing.model : String(model || "").slice(0, 200),
+      nowMs, String(id), String(userId),
+    );
+  }
+  if (messages !== undefined) {
+    const clean = cleanChatMessages(messages);
+    state.db.prepare("DELETE FROM chat_messages WHERE conversation_id = ?").run(String(id));
+    const insert = state.db.prepare(
+      "INSERT INTO chat_messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+    );
+    for (const m of clean) insert.run(String(id), m.role, m.content, nowMs);
+  }
+  const row = ownConversation(userId, id);
+  return { ok: true, conversation: conversationRow(row, conversationMessages(id).length) };
+}
+
+// Auto-persist one chat turn when the client sends conversation_id
+// (the web chat page does): the user's last message + the answer are
+// appended to that user's conversation, creating it on first use.
+// Best-effort — persistence must never break a chat reply.
+function persistChatTurn(user, body, answer) {
+  try {
+    if (!user || !body || typeof body.conversation_id !== "string" || !body.conversation_id.trim()) return;
+    const id = body.conversation_id.trim().slice(0, 128);
+    const input = lastUserInput(body.messages);
+    if (!input && !answer) return;
+    const existing = ownConversation(user.id, id);
+    if (!existing) {
+      const clash = state.db.prepare("SELECT user_id FROM chat_conversations WHERE id = ?").get(id);
+      if (clash) return; // another user's id — never touch it
+      const nowMs = Date.now();
+      state.db.prepare(
+        "INSERT INTO chat_conversations (id, user_id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(id, String(user.id), String(input || "New chat").slice(0, 80),
+        typeof body.model === "string" ? body.model.slice(0, 200) : "", nowMs, nowMs);
+    }
+    const insert = state.db.prepare(
+      "INSERT INTO chat_messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+    );
+    const nowMs = Date.now();
+    if (input) insert.run(id, "user", String(input).slice(0, 20000), nowMs);
+    if (answer) insert.run(id, "assistant", String(answer).slice(0, 20000), nowMs);
+    state.db.prepare("UPDATE chat_conversations SET updated_at = ? WHERE id = ?").run(nowMs, id);
+  } catch (e) {
+    console.warn("[CHAT] conversation persist failed: " + (e && e.message ? e.message : String(e)));
+  }
+}
+
 function createHttpHandler() {
   return (req, res) => {
     (async () => {
@@ -2443,7 +2687,7 @@ function createHttpHandler() {
       // so "public" here means "Meta-authenticated", not open.
       const isPublic =
         (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin" || /^\/chat\/project\/[^/]+$/.test(url.pathname))) ||
-        (req.method === "POST" && (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/register")) ||
+        (req.method === "POST" && (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/login" || url.pathname === "/api/auth/register")) ||
         ((req.method === "GET" || req.method === "POST") &&
           (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook"));
       const isConnect = req.method === "POST" && url.pathname === "/api/connect";
@@ -2644,6 +2888,86 @@ function createHttpHandler() {
         return;
       }
 
+      // ── Phase AY: per-user chat conversations ─────────────────
+      // Server-side threads, scoped to the caller. The chat page
+      // syncs its threads here (PUT replaces the message list) and
+      // restores them on load; /v1/chat/completions also appends a
+      // turn when conversation_id is sent (persistChatTurn).
+      if (url.pathname === "/api/chat/conversations" && (req.method === "GET" || req.method === "POST")) {
+        if (req.method === "GET") {
+          const limit = sizeLimit("CHAT_CONVERSATION_LIMIT");
+          const rows = state.db.prepare(
+            "SELECT c.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id) AS n " +
+            "FROM chat_conversations c WHERE c.user_id = ? ORDER BY c.updated_at DESC LIMIT ?",
+          ).all(String(user.id), limit);
+          sendJson(res, 200, { ok: true, conversations: rows.map((r) => conversationRow(r, r.n)) });
+          return;
+        }
+        const body = await bodyOr400();
+        if (body === null) return;
+        const id = typeof body.id === "string" && body.id.trim()
+          ? body.id.trim().slice(0, 128)
+          : "conv_" + crypto.randomBytes(8).toString("hex");
+        const saved = saveConversation(user.id, id, body.title, body.model, body.messages);
+        if (!saved.ok) {
+          sendJson(res, 404, { error: saved.reason });
+          return;
+        }
+        sendJson(res, 201, { ok: true, conversation: saved.conversation });
+        return;
+      }
+      const convMatch = /^\/api\/chat\/conversations\/([^/]+)$/.exec(url.pathname);
+      if (convMatch && (req.method === "GET" || req.method === "PUT" || req.method === "DELETE")) {
+        const id = decodeURIComponent(convMatch[1]);
+        const row = ownConversation(user.id, id);
+        if (!row) {
+          sendJson(res, 404, { error: "conversation-not-found" });
+          return;
+        }
+        if (req.method === "GET") {
+          const messages = conversationMessages(id);
+          sendJson(res, 200, { ok: true, conversation: conversationRow(row, messages.length), messages });
+          return;
+        }
+        if (req.method === "DELETE") {
+          state.db.prepare("DELETE FROM chat_messages WHERE conversation_id = ?").run(id);
+          state.db.prepare("DELETE FROM chat_conversations WHERE id = ? AND user_id = ?").run(id, String(user.id));
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        const body = await bodyOr400();
+        if (body === null) return;
+        const saved = saveConversation(user.id, id, body.title, body.model, body.messages);
+        if (!saved.ok) {
+          sendJson(res, 404, { error: saved.reason });
+          return;
+        }
+        sendJson(res, 200, { ok: true, conversation: saved.conversation });
+        return;
+      }
+      const convMsgMatch = /^\/api\/chat\/conversations\/([^/]+)\/messages$/.exec(url.pathname);
+      if (convMsgMatch && req.method === "POST") {
+        const id = decodeURIComponent(convMsgMatch[1]);
+        if (!ownConversation(user.id, id)) {
+          sendJson(res, 404, { error: "conversation-not-found" });
+          return;
+        }
+        const body = await bodyOr400();
+        if (body === null) return;
+        const clean = cleanChatMessages([body]);
+        if (!clean.length) {
+          sendJson(res, 400, { error: "role and content are required" });
+          return;
+        }
+        const nowMs = Date.now();
+        state.db.prepare(
+          "INSERT INTO chat_messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+        ).run(id, clean[0].role, clean[0].content, nowMs);
+        state.db.prepare("UPDATE chat_conversations SET updated_at = ? WHERE id = ?").run(nowMs, id);
+        sendJson(res, 201, { ok: true });
+        return;
+      }
+
       // ── Phase AV: dual-route connectors ──────────────────────
       // Webhook routes (public — Meta-authenticated, see the gate
       // above). GET verifies hub.challenge against the stored
@@ -2753,7 +3077,9 @@ function createHttpHandler() {
             "GET /api/admin/connectors (admin only)", "POST /api/admin/connectors/:name/connect (admin only)",
             "GET /api/admin/connectors/:name (admin only)", "DELETE /api/admin/connectors/:name/disconnect (admin only)",
             "GET /api/admin/connectors/:name/events (admin only)",
-            "POST /api/auth/verify", "POST /api/auth/session", "POST /api/auth/logout",
+            "POST /api/auth/verify", "POST /api/auth/login", "POST /api/auth/session", "POST /api/auth/logout", "POST /api/auth/change-password",
+            "GET /api/chat/conversations", "POST /api/chat/conversations", "GET /api/chat/conversations/:id", "PUT /api/chat/conversations/:id", "DELETE /api/chat/conversations/:id", "POST /api/chat/conversations/:id/messages",
+            "GET /api/admin/provider-models (admin only)", "POST /api/admin/models/test (admin only)", "GET /api/admin/connector-usage (admin only)", "GET /api/admin/sessions (admin only)", "GET /api/admin/conversations (admin only)", "GET /api/admin/conversations/:id (admin only)", "DELETE /api/admin/conversations/:id (admin only)",
             "POST /api/auth/register", "GET /api/admin/registrations (admin only)", "POST /api/admin/registrations/:id/approve (admin only)", "POST /api/admin/registrations/:id/reject (admin only)",
             "GET /api/admin/users", "POST /api/admin/users", "PUT /api/admin/users/:id (admin only)", "DELETE /api/admin/users/:id (admin only)",
             "GET /api/admin/models (admin only)", "POST /api/admin/models (admin only)",
@@ -2826,15 +3152,81 @@ function createHttpHandler() {
           ok: true,
           token: sess.token,
           expiresAt: sess.expiresAt,
-          user: { id: checked.user.id, name: checked.user.name, role: checked.user.role },
+          user: publicAuthUser(checked.user),
+          redirect: roleRedirect(checked.user.role),
+        });
+        return;
+      }
+      // Phase AY: human email+password login, alongside the API key.
+      // Rate-limited per ip+email (env SSOT bounds); one generic
+      // failure reason; the response carries the role + redirect so
+      // the home page sends admins to /admin and users to /chat.
+      if (req.method === "POST" && url.pathname === "/api/auth/login") {
+        const body = await bodyOr400();
+        if (body === null) return;
+        const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!email || !password) {
+          sendJson(res, 400, { error: "email and password are required" });
+          return;
+        }
+        const ip = String(req.socket && req.socket.remoteAddress || "");
+        const limitKey = ip + "|" + email;
+        const gate = loginLimiter().check(limitKey);
+        if (!gate.allowed) {
+          res.setHeader("Retry-After", String(gate.retryAfterSec));
+          sendJson(res, 429, { error: "too-many-login-attempts", retryAfterSec: gate.retryAfterSec });
+          return;
+        }
+        const checked = state.auth.verifyPassword(email, password);
+        if (!checked.ok) {
+          loginLimiter().recordFailure(limitKey);
+          sendJson(res, 401, { error: "unauthorized", reason: checked.reason });
+          return;
+        }
+        loginLimiter().recordSuccess(limitKey);
+        const sess = state.auth.issueSession(checked.user.id);
+        if (!sess.ok) {
+          sendJson(res, 401, { error: "unauthorized", reason: sess.reason });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          token: sess.token,
+          expiresAt: sess.expiresAt,
+          user: publicAuthUser(checked.user),
+          redirect: roleRedirect(checked.user.role),
         });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/auth/session") {
         sendJson(res, 200, {
           ok: true,
-          user: { id: user.id, name: user.name, role: user.role },
+          user: publicAuthUser(user),
+          redirect: roleRedirect(user.role),
         });
+        return;
+      }
+      // Phase AY: change own password (clears the seeded-password
+      // warning). Current password required when one is set.
+      if (req.method === "POST" && url.pathname === "/api/auth/change-password") {
+        const body = await bodyOr400();
+        if (body === null) return;
+        const me = state.auth.listUsers().find((u) => u.id === user.id);
+        if (me && me.passwordSet) {
+          const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
+          const checked = state.auth.verifyPassword(me.email || "", current);
+          if (!checked.ok) {
+            sendJson(res, 401, { error: "unauthorized", reason: "bad-credentials" });
+            return;
+          }
+        }
+        const changed = state.auth.setPassword(user.id, body.newPassword);
+        if (!changed.ok) {
+          sendJson(res, 400, { error: changed.reason });
+          return;
+        }
+        sendJson(res, 200, { ok: true, user: publicAuthUser(changed.user) });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/auth/logout") {
@@ -2852,9 +3244,12 @@ function createHttpHandler() {
         if (!requireAdmin()) return;
         const body = await bodyOr400();
         if (body === null) return;
-        const created = state.auth.createUser({ name: body.name, role: body.role });
+        const created = state.auth.createUser({
+          name: body.name, role: body.role,
+          email: body.email, password: body.password,
+        });
         if (!created.ok) {
-          sendJson(res, 400, { error: created.reason });
+          sendJson(res, created.reason === "email-taken" ? 409 : 400, { error: created.reason });
           return;
         }
         sendJson(res, 201, { ok: true, user: created.user, apiKey: created.apiKey });
@@ -2879,18 +3274,214 @@ function createHttpHandler() {
         if (body === null) return;
         const updated = state.auth.updateUser(id, {
           name: body.name,
+          email: body.email,
           role: body.role,
           enabled: body.enabled,
         });
         if (!updated.ok) {
           // Phase AP (audit D-05): last-admin is 409; a bad role is a
           // client error (400), not a missing user.
-          const status = updated.reason === "last-admin" ? 409
-            : updated.reason === "bad-role" ? 400 : 404;
+          const status = updated.reason === "last-admin" || updated.reason === "email-taken" ? 409
+            : updated.reason === "bad-role" || updated.reason === "bad-email" ? 400 : 404;
           sendJson(res, status, { error: updated.reason });
           return;
         }
+        // Phase AY: admin password reset rides the same PUT.
+        if (body.password !== undefined) {
+          const reset = state.auth.setPassword(id, body.password);
+          if (!reset.ok) {
+            sendJson(res, 400, { error: reset.reason });
+            return;
+          }
+          sendJson(res, 200, { ok: true, user: reset.user });
+          return;
+        }
         sendJson(res, 200, { ok: true, user: updated.user });
+        return;
+      }
+      // ── Phase AY: admin provider/model catalogue ──────────────
+      // Every provider with its models, for the service-mapping,
+      // agent-mapping and model-test dropdowns. Admin-only: real
+      // model names appear here (mapping needs them) and nowhere
+      // else — ordinary clients only ever see aliases.
+      if (req.method === "GET" && url.pathname === "/api/admin/provider-models") {
+        if (!requireAdmin()) return;
+        const providers = state.db.prepare(
+          "SELECT id, name, enabled, priority FROM providers ORDER BY priority ASC, id ASC",
+        ).all();
+        const models = state.db.prepare(
+          "SELECT provider, name, api_model, enabled FROM models ORDER BY provider ASC, priority ASC, name ASC",
+        ).all();
+        const byProvider = new Map(providers.map((pr) => [pr.id, {
+          id: pr.id, name: pr.name || pr.id, enabled: pr.enabled === 1, models: [],
+        }]));
+        for (const m of models) {
+          if (!byProvider.has(m.provider)) {
+            byProvider.set(m.provider, { id: m.provider, name: m.provider, enabled: false, models: [] });
+          }
+          byProvider.get(m.provider).models.push({
+            provider: m.provider, model: m.name, apiModel: m.api_model || m.name,
+            alias: modelAlias(m.name), enabled: m.enabled === 1,
+          });
+        }
+        sendJson(res, 200, { ok: true, providers: Array.from(byProvider.values()) });
+        return;
+      }
+      // Phase AY: per-model Test — one real provider chat call to
+      // exactly that provider+model, honest result, alias-safe.
+      if (req.method === "POST" && url.pathname === "/api/admin/models/test") {
+        if (!requireAdmin()) return;
+        const body = await bodyOr400();
+        if (body === null) return;
+        const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+        const model = typeof body.model === "string" ? body.model.trim() : "";
+        if (!provider || !model) {
+          sendJson(res, 400, { error: "provider and model are required" });
+          return;
+        }
+        const row = state.db.prepare(
+          "SELECT m.provider, m.name, m.api_model, m.enabled AS model_enabled, p.enabled AS provider_enabled " +
+          "FROM models m JOIN providers p ON p.id = m.provider WHERE m.provider = ? AND m.name = ?",
+        ).get(provider, model);
+        if (!row) {
+          sendJson(res, 404, { error: "model-not-found" });
+          return;
+        }
+        const started = Date.now();
+        let result;
+        try {
+          result = await chat({
+            config: configForId(provider),
+            model: row.name,
+            apiModel: row.api_model || row.name,
+            messages: [{ role: "user", content: "Reply with the single word OK." }],
+            max_tokens: 16,
+          });
+        } catch (e) {
+          result = { ok: false, error: e && e.message ? e.message : String(e) };
+        }
+        const ms = Date.now() - started;
+        if (result && result.ok) {
+          if (state.health) state.health.markSuccess(provider);
+          sendJson(res, 200, {
+            ok: true, provider, alias: modelAlias(row.name), ms,
+            modelEnabled: row.model_enabled === 1, providerEnabled: row.provider_enabled === 1,
+            answer: stripRealNames(String(result.content || "").slice(0, 500), realToAliasMap()),
+          });
+          return;
+        }
+        if (state.health) state.health.markFailure(provider, (result && result.error) || "provider-failed");
+        sendJson(res, 200, {
+          ok: false, provider, alias: modelAlias(row.name), ms,
+          modelEnabled: row.model_enabled === 1, providerEnabled: row.provider_enabled === 1,
+          error: publicReason((result && result.error) || "provider-failed"),
+        });
+        return;
+      }
+      // Phase AY: which users use which connector (configs + audit
+      // counts). No credential material is selected, ever.
+      if (req.method === "GET" && url.pathname === "/api/admin/connector-usage") {
+        if (!requireAdmin()) return;
+        let configs = [];
+        let audit = [];
+        try {
+          configs = state.db.prepare(
+            "SELECT c.name AS connector, c.user_id, c.connected, c.updated_at, u.name AS user_name, u.email AS user_email " +
+            "FROM connector_configs c LEFT JOIN users u ON u.id = c.user_id ORDER BY c.name ASC, c.user_id ASC",
+          ).all();
+        } catch (_) { configs = []; }
+        try {
+          audit = state.db.prepare(
+            "SELECT connector, user_id, COUNT(*) AS calls, MAX(created_at) AS last_at " +
+            "FROM connector_audit_log GROUP BY connector, user_id ORDER BY connector ASC",
+          ).all();
+        } catch (_) { audit = []; }
+        sendJson(res, 200, {
+          ok: true,
+          usage: configs.map((c) => ({
+            connector: c.connector,
+            scope: c.user_id === "" ? "shared" : "own",
+            userId: c.user_id || null,
+            userName: c.user_id === "" ? "admin (shared)" : (c.user_name || c.user_id),
+            userEmail: c.user_email || null,
+            connected: c.connected === 1,
+            updatedAt: c.updated_at,
+          })),
+          audit: audit.map((a) => ({
+            connector: a.connector, userId: a.user_id || null,
+            calls: a.calls, lastAt: a.last_at,
+          })),
+        });
+        return;
+      }
+      // Phase AY: admin session management — sessions grouped by
+      // user (login sessions token-free, connect sessions stripped,
+      // conversations with counts). Conversations are viewable and
+      // deletable through the two routes below.
+      if (req.method === "GET" && url.pathname === "/api/admin/sessions") {
+        if (!requireAdmin()) return;
+        const nowMs = Date.now();
+        const users = state.auth.listUsers();
+        const loginRows = state.db.prepare(
+          "SELECT user_id, created_at, expires_at, revoked FROM sessions ORDER BY created_at DESC LIMIT 500",
+        ).all();
+        const convRows = state.db.prepare(
+          "SELECT c.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id) AS n " +
+          "FROM chat_conversations c ORDER BY c.updated_at DESC LIMIT 500",
+        ).all();
+        const connectSessions = state.sessions.readSessions().map((sess) => {
+          const out = stripSession(sess);
+          if (out.model) {
+            const alias = modelAlias(out.model);
+            if (alias) out.model = alias;
+            else delete out.model;
+          }
+          return { ...out, clientId: sess.client_id || "" };
+        });
+        const grouped = users.map((u) => ({
+          user: { id: u.id, name: u.name, email: u.email, role: u.role, enabled: u.enabled },
+          loginSessions: loginRows.filter((r) => r.user_id === u.id).map((r) => ({
+            createdAt: r.created_at, expiresAt: r.expires_at,
+            revoked: r.revoked === 1, active: r.revoked !== 1 && r.expires_at > nowMs,
+          })),
+          connectSessions: connectSessions.filter((sess) => sess.clientId === u.id),
+          conversations: convRows.filter((r) => r.user_id === u.id).map((r) => conversationRow(r, r.n)),
+        }));
+        sendJson(res, 200, { ok: true, users: grouped });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/conversations") {
+        if (!requireAdmin()) return;
+        const userId = url.searchParams.get("userId") || "";
+        const rows = userId
+          ? state.db.prepare(
+              "SELECT c.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id) AS n " +
+              "FROM chat_conversations c WHERE c.user_id = ? ORDER BY c.updated_at DESC LIMIT 200",
+            ).all(userId)
+          : state.db.prepare(
+              "SELECT c.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id) AS n " +
+              "FROM chat_conversations c ORDER BY c.updated_at DESC LIMIT 200",
+            ).all();
+        sendJson(res, 200, { ok: true, conversations: rows.map((r) => conversationRow(r, r.n)) });
+        return;
+      }
+      const adminConvMatch = /^\/api\/admin\/conversations\/([^/]+)$/.exec(url.pathname);
+      if (adminConvMatch && (req.method === "GET" || req.method === "DELETE")) {
+        if (!requireAdmin()) return;
+        const id = decodeURIComponent(adminConvMatch[1]);
+        const row = state.db.prepare("SELECT * FROM chat_conversations WHERE id = ?").get(id);
+        if (!row) {
+          sendJson(res, 404, { error: "conversation-not-found" });
+          return;
+        }
+        if (req.method === "DELETE") {
+          state.db.prepare("DELETE FROM chat_messages WHERE conversation_id = ?").run(id);
+          state.db.prepare("DELETE FROM chat_conversations WHERE id = ?").run(id);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        const messages = conversationMessages(id);
+        sendJson(res, 200, { ok: true, conversation: conversationRow(row, messages.length), messages });
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/rate-limit") {
@@ -3024,6 +3615,17 @@ function createHttpHandler() {
           return;
         }
         if (action === "test") {
+          // Phase AY: the panel Test button sends only the id. An env
+          // provider's base URL lives in env, not its DB row, so fill
+          // it from the one resolver (configForId) when absent.
+          if (body && body.id && !body.baseUrl && !body.socketPath) {
+            try {
+              const cfg = configForId(String(body.id).trim().toLowerCase());
+              if (cfg && cfg.baseUrl) body.baseUrl = cfg.baseUrl;
+              if (cfg && cfg.socketPath) body.socketPath = cfg.socketPath;
+              if (cfg && cfg.type && !body.type) body.type = cfg.type;
+            } catch (_) { /* provider-admin reports the missing base */ }
+          }
           const out = await state.providerAdmin.testProvider(body);
           if (out.ok && out.persisted) refreshServed();
           sendJson(res, out.ok ? 200 : (out.status || 400), out);
@@ -3091,10 +3693,17 @@ function createHttpHandler() {
         // Phase P: stream:true gets an SSE stream (handleChatStream writes
         // it and ends the response); anything else gets the JSON reply.
         if (body && body.stream === true) {
+          // Phase AY: record the user turn server-side; the chat
+          // page's conversation sync fills in the full thread.
+          persistChatTurn(user, body, "");
           await handleChatStream(body, res, usageCtx, contextCtx, params, false);
           return;
         }
         const out = await handleChat(body || {}, usageCtx, contextCtx, params);
+        if (out.status === 200) {
+          const choice = out.body.choices && out.body.choices[0];
+          persistChatTurn(user, body, choice && choice.message ? choice.message.content : "");
+        }
         sendJson(res, out.status, out.body);
         return;
       }
@@ -3212,15 +3821,11 @@ function createHttpHandler() {
         return;
       }
       if (req.method === "POST" && url.pathname === "/v1/audio/transcriptions") {
-        // Phase AT: the route looks up ONLY the models mapped to the
-        // "audio" service (lib/service-mapping.js), by the service's
-        // parameters (the client's model alias, when given). No mapped
-        // model -> the response says so directly (501). A mapped model
-        // still fails closed here: no adapter implements transcription
-        // yet — the route needs a real multipart/audio proxy, not a
-        // stub. Enabling audio means mapping a model to the service
-        // (admin route) + an adapter method; no code change in the
-        // route itself.
+        // Phase AT lookup, Phase AY fallback: only models mapped to
+        // the "audio" service serve transcription. No mapped model ->
+        // honest chat-completion fallback (handleServiceFallback),
+        // never fake audio. A mapped model still fails closed here:
+        // no adapter implements transcription yet.
         let raw;
         try {
           raw = await readRawBodyBuffer(req);
@@ -3229,6 +3834,11 @@ function createHttpHandler() {
           return;
         }
         const looked = resolveServiceRoute("audio", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok && looked.noMapping) {
+          const out = await handleServiceFallback("audio", looked.alias, serviceRequestText(raw, req.headers["content-type"] || ""), user);
+          sendJson(res, out.status, out.body);
+          return;
+        }
         if (!looked.ok) {
           sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
           return;
@@ -3245,6 +3855,11 @@ function createHttpHandler() {
           return;
         }
         const looked = resolveServiceRoute("audio", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok && looked.noMapping) {
+          const out = await handleServiceFallback("audio", looked.alias, serviceRequestText(raw, req.headers["content-type"] || ""), user);
+          sendJson(res, out.status, out.body);
+          return;
+        }
         if (!looked.ok) {
           sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
           return;
@@ -3253,11 +3868,9 @@ function createHttpHandler() {
         return;
       }
       if (req.method === "POST" && url.pathname === "/v1/video/generations") {
-        // Phase AT: the video service exists in the mapping + DB with
-        // zero models mapped and no video adapter — any video request
-        // fails closed with a clear message naming the service. A
-        // future video model is mapped through the admin route; the
-        // route itself needs no code change to find it.
+        // Phase AT lookup, Phase AY fallback: no video model mapped
+        // -> honest chat-completion fallback, never fake video. A
+        // future video model is mapped through the admin route.
         let raw;
         try {
           raw = await readRawBodyBuffer(req);
@@ -3266,6 +3879,11 @@ function createHttpHandler() {
           return;
         }
         const looked = resolveServiceRoute("video", serviceModelAlias(raw, req.headers["content-type"] || ""));
+        if (!looked.ok && looked.noMapping) {
+          const out = await handleServiceFallback("video", looked.alias, serviceRequestText(raw, req.headers["content-type"] || ""), user);
+          sendJson(res, out.status, out.body);
+          return;
+        }
         if (!looked.ok) {
           sendOpenaiError(res, looked.status, looked.code, looked.message, looked.type, looked.param);
           return;
@@ -3441,9 +4059,11 @@ function createHttpHandler() {
         // Sessions are stripped (gap: H4 — no IP, no metadata), and the
         // store stats drop archive_dir (gap: M4 — an absolute server path).
         const store = state.sessionStore.stats();
+        const scopedSessions = state.sessions.readSessions()
+          .filter((sess) => (user && user.role === "admin") || sess.client_id === user.id);
         sendJson(res, 200, {
           ok: true,
-          sessions: state.sessions.readSessions().map(stripSession),
+          sessions: scopedSessions.map(stripSession),
           store: {
             resident: store.resident, max_resident: store.max_resident,
             evictions: store.evictions, appends: store.appends,
@@ -4702,15 +5322,49 @@ async function main() {
 
   bootStep("auth", () => {
     state.auth = createAuth({ db: state.db });
-    const seeded = state.auth.seedAdminUser();
-    if (seeded.created) {
-      // First boot only: the admin key is shown once, here, and never
-      // again. It is stored as a hash; the plaintext exists nowhere else.
-      console.log("[BOOT] auth        admin user created — SAVE THIS KEY, it is shown once:");
-      console.log("[BOOT] auth        ADMIN_API_KEY=" + seeded.apiKey);
-      return "admin user created (key printed once above)";
+    // Phase AY seed rule: default admin + default user accounts are
+    // created ONLY when missing (identity = email, values from ENV
+    // over the lib/env.js DEFAULTS SSOT; an empty env value counts
+    // as unset). An existing account is never changed — a changed
+    // password survives every boot. Passwords are stored scrypt-
+    // hashed; the plaintext is never logged.
+    const seedValue = (key) => {
+      const v = process.env[key];
+      return typeof v === "string" && v.trim() ? v : DEFAULTS[key];
+    };
+    const seeded = state.auth.seedDefaultAccounts([
+      { name: "admin", role: "admin", email: seedValue("ADMIN_EMAIL"), password: seedValue("ADMIN_PASSWORD") },
+      { name: "user", role: "user", email: seedValue("DEFAULT_USER_EMAIL"), password: seedValue("DEFAULT_USER_PASSWORD") },
+    ]);
+    const createdAdmin = seeded.find((a) => a.role === "admin" && a.created);
+    if (createdAdmin && createdAdmin.apiKey) {
+      // Created on this boot only: the admin key is shown once, here,
+      // and never again. It is stored as a hash.
+      console.log("[BOOT] auth        default admin created — SAVE THIS KEY, it is shown once:");
+      console.log("[BOOT] auth        ADMIN_API_KEY=" + createdAdmin.apiKey);
     }
-    return "users present";
+    // Lockout guard: if seeding was skipped (invalid env values) and
+    // no user exists at all, fall back to the Phase M first-boot
+    // admin so the gateway is never left with nobody able to log in.
+    const anyUser = state.db.prepare("SELECT COUNT(*) AS n FROM users").get();
+    if (!anyUser || anyUser.n === 0) {
+      const fallback = state.auth.seedAdminUser();
+      if (fallback.created) {
+        console.warn("[BOOT] auth        WARNING: default-account seed was skipped; created a key-only admin instead — check ADMIN_EMAIL/ADMIN_PASSWORD");
+        console.log("[BOOT] auth        ADMIN_API_KEY=" + fallback.apiKey);
+      }
+    }
+    const defaultsActive = state.auth.defaultPasswordAccounts();
+    for (const account of defaultsActive) {
+      console.warn(
+        "[BOOT] auth        WARNING: default password still active for " +
+        account.role + " account " + (account.email || account.id) +
+        " — change it now (admin panel or POST /api/auth/change-password)",
+      );
+    }
+    const created = seeded.filter((a) => a.created).length;
+    return "default accounts seeded=" + created +
+      " default-password warnings=" + defaultsActive.length;
   });
 
   bootStep("connect", () => {

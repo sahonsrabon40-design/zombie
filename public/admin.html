@@ -1164,7 +1164,7 @@
                                 <circle cx="18" cy="6" r="2.5" />
                                 <circle cx="12" cy="18" r="2.5" />
                                 <path d="M8 7.5 10.5 15M16 7.5 13.5 15M8.5 6h7" />
-                            </svg>Providers</button><button class="nav" data-view="users"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><path d="M3 21a6 6 0 0 1 12 0M17 8h4m-2-2v4"/></svg>API Users</button><button class="nav" data-view="runtime"><svg viewBox="0 0 24 24"
+                            </svg>Providers</button><button class="nav" data-view="users"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><path d="M3 21a6 6 0 0 1 12 0M17 8h4m-2-2v4"/></svg>API Users</button><button class="nav" data-ay-view="services">Service Mapping</button><button class="nav" data-ay-view="agents">Agents</button><button class="nav" data-ay-view="connectors">Connectors</button><button class="nav" data-ay-view="conversations">Conversations</button><button class="nav" data-view="runtime"><svg viewBox="0 0 24 24"
                                 fill="none" stroke-width="1.8">
                                 <path
                                     d="M4 4h16v16H4zM8 8h8v8H8zM1 8h3m-3 8h3m16-8h3m-3 8h3M8 1v3m8-3v3m-8 16v3m8-3v3" />
@@ -1197,7 +1197,7 @@
                 </div>
                 <div class="side-foot">zombie-gateway admin<br><span style="color:#48545b">Live gateway data</span></div>
             </aside>
-            <main class="main" id="main">
+            <main class="main" id="main"><div id="ayDefaultPwBanner" style="display:none;margin:14px;padding:12px 16px;border:1px solid #b45309;background:rgba(245,158,11,.14);border-radius:8px"></div>
                 <section class="view active" id="view-dashboard">
                     <div class="page-head">
                         <div>
@@ -1367,7 +1367,7 @@
                         </div>
                     </div>
                 </section>
-                <section class="view" id="view-users"><div class="page-head"><div><h1 class="page-title">API Users &amp; Keys</h1></div><button class="btn green" id="addUserBtn">＋ Create API user</button></div><div class="panel"><div class="panel-head"><div class="panel-title">Issued users</div><button class="btn small" id="usersRefresh">↻ Refresh</button></div><div class="table-wrap" style="border:0"><table><thead><tr><th>USERNAME</th><th>ROLE</th><th>ENABLED</th><th>CREATED</th><th>LAST USED</th><th>ACTION</th></tr></thead><tbody id="usersTable"></tbody></table></div></div></section>
+                <section class="view" id="view-users"><div class="page-head"><div><h1 class="page-title">Users &amp; Keys</h1></div><button class="btn green" id="addUserBtn">＋ Create user</button></div><div class="panel"><div class="panel-head"><div class="panel-title">Issued users</div><button class="btn small" id="usersRefresh">↻ Refresh</button></div><div class="table-wrap" style="border:0"><table><thead><tr><th>USERNAME</th><th>EMAIL</th><th>ROLE</th><th>ENABLED</th><th>CREATED</th><th>LAST USED</th><th>ACTION</th></tr></thead><tbody id="usersTable"></tbody></table></div></div></section>
                 <section class="view" id="view-chat">
                     <div class="page-head">
                         <div>
@@ -1791,7 +1791,11 @@
                     <div class="panel" style="margin-top:14px"><div class="panel-head"><div><div class="panel-title">Admin API authentication</div><div class="panel-desc">Off by default; admin keys are hashed in SQLite. Env auth remains enforced when GATEWAY_ADMIN_AUTH=1.</div></div></div><div class="panel-body"><div class="form-grid"><div class="form-row"><label>AUTH REQUIRED</label><select class="field" id="adminAuthEnabled"><option value="false">False · open</option><option value="true">True · key required</option></select></div><div class="form-row"><label>REGISTERED ADMIN KEY</label><select class="field" id="adminKeySelect"><option value="">Select key / use token below</option></select></div><div class="form-row full"><label>ADD / IMPORT ADMIN KEY (SECRET SHOWN ONCE)</label><div style="display:flex;gap:7px"><input class="field" id="adminKeyName" placeholder="Key label"><input class="field" id="adminKeyImport" type="password" placeholder="Paste existing key or leave blank to generate"><button class="btn" id="adminKeyCreate">Add key</button></div></div><div class="form-row full"><div id="adminKeyList" class="sub">Loading keys…</div></div><div class="form-row full"><button class="btn green" id="saveAdminAuth">Save authentication mode</button></div></div></div></div>
                     </div>
                 </section>
-            </main>
+            <section class="view" id="view-services"><div class="page-head"><div><h1 class="page-title">Service Mapping</h1><div class="panel-desc">Which provider models serve audio / video / image. Select many models from many providers. No mapping = honest chat-completion fallback.</div></div><button class="btn small" onclick="loadAyServices()">Refresh</button></div><div id="ayServicesBox"></div></section>
+<section class="view" id="view-agents"><div class="page-head"><div><h1 class="page-title">Agents</h1><div class="panel-desc">Map any agent to a specific provider model. Saved to the DB; boot never overwrites it.</div></div><button class="btn small" onclick="loadAyAgents()">Refresh</button></div><div class="panel"><div class="panel-body" id="ayAgentsBox"></div></div></section>
+<section class="view" id="view-connectors"><div class="page-head"><div><h1 class="page-title">Connectors</h1><div class="panel-desc">Facebook Ads, Messenger, WhatsApp — shared admin connections and per-user usage. Secrets are never shown.</div></div><button class="btn small" onclick="loadAyConnectors()">Refresh</button></div><div id="ayConnectorsBox"></div></section>
+<section class="view" id="view-conversations"><div class="page-head"><div><h1 class="page-title">Sessions &amp; Conversations</h1><div class="panel-desc">Grouped by user: login sessions, connect sessions, and server-side chat conversations (view / delete).</div></div><button class="btn small" onclick="loadAyConversations()">Refresh</button></div><div id="ayConversationsBox"></div></section>
+</main>
         </div>
     </div>
     <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
@@ -2432,7 +2436,7 @@
             const started = performance.now();
             try {
                 const body = { model, messages: chatMessages.filter(m => m !== waiting).map(m => ({ role: m.role, content: m.content })), temperature: Math.max(0, Math.min(2, Number($('#chatTemperature').value) || 0)), max_tokens: Math.min(8192, Math.max(1, Number($('#chatMaxTokens').value) || 512)), stream: $('#chatStream').checked };
-                const response = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                const response = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
                 const requestId = response.headers.get('x-request-id');
                 if (!response.ok) { const raw = await response.text(); let data; try { data = JSON.parse(raw) } catch { data = { raw } } throw new Error('HTTP ' + response.status + ': ' + (data.error?.message || data.message || raw.slice(0, 500))) }
                 let tokens = null, reasoningTokens = null;
@@ -2612,6 +2616,423 @@
         }
         boot();
 </script>
+<script>
+        // ── Phase AY: service mapping, agents, connectors, conversations,
+        // email/password users, model test + playground, default-password
+        // warning. Thin shell: every feature is an /api/admin/* call.
+        (function ayAdoptSession() {
+            try {
+                var t = sessionStorage.getItem('zc_session_token');
+                if (t && !state.token) {
+                    state.token = t;
+                    state.authMode = 'Authorization: Bearer';
+                    if (typeof refreshAll === 'function') refreshAll(true);
+                }
+            } catch (_) { }
+        })();
+
+        async function ayCheckDefaultPassword() {
+            try {
+                const body = await api('/api/admin/users');
+                const flagged = (body.users || []).filter(u => u.mustChangePassword);
+                const banner = $('#ayDefaultPwBanner');
+                if (!banner) return;
+                if (!flagged.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
+                banner.style.display = 'block';
+                banner.innerHTML = '<strong>Warning:</strong> default password still active for ' +
+                    flagged.map(u => esc(u.role) + ' account ' + esc(u.email || u.name)).join(', ') +
+                    '. Change it now. ' + flagged.map(u =>
+                        '<button class="btn small danger" data-ay-reset-pw="' + esc(u.id) + '">Change password</button>').join(' ');
+                $$('[data-ay-reset-pw]').forEach(b => b.onclick = () => ayResetPassword(b.dataset.ayResetPw));
+            } catch (_) { }
+        }
+
+        async function ayResetPassword(id) {
+            const pw = window.prompt('New password (at least 6 characters):');
+            if (!pw) return;
+            try {
+                await api('/api/admin/users/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ password: pw }) });
+                toast('Password changed');
+                await ayCheckDefaultPassword();
+                if (typeof loadUsers === 'function') await loadUsers().catch(() => { });
+            } catch (e) { toast('Password change failed: ' + e.message); }
+        }
+
+        // Users: email + password aware (overrides the API-key-only view).
+        async function loadUsers() {
+            const body = await api('/api/admin/users');
+            users = (body.users || []).map(u => ({
+                id: u.id, username: u.name, name: u.name, email: u.email || '',
+                role: u.role, enabled: u.enabled !== false, createdAt: u.createdAt,
+                lastUsedAt: u.lastUsedAt, passwordSet: !!u.passwordSet,
+                mustChangePassword: !!u.mustChangePassword,
+            }));
+            renderUsers(); renderDashboard();
+            ayCheckDefaultPassword();
+        }
+        function renderUsers() {
+            const rows = users.map(u => '<tr><td><div class="item-name">' + esc(u.username) + '</div>' +
+                (u.mustChangePassword ? '<div class="item-sub">default password active</div>' : '') + '</td>' +
+                '<td>' + esc(u.email || '—') + '</td><td>' + esc(u.role) + '</td>' +
+                '<td>' + (u.enabled ? 'Enabled' : 'Disabled') + '</td>' +
+                '<td>' + (u.createdAt ? esc(new Date(u.createdAt).toLocaleString()) : '—') + '</td>' +
+                '<td>' + (u.lastUsedAt ? esc(new Date(u.lastUsedAt).toLocaleString()) : '—') + '</td>' +
+                '<td><div class="row-actions">' +
+                (u.enabled
+                    ? '<button class="btn small danger" data-user-disable="' + esc(u.id) + '">Disable</button>'
+                    : '<button class="btn small softgreen" data-user-enable="' + esc(u.id) + '">Enable</button>') +
+                '<button class="btn small" data-user-reset="' + esc(u.id) + '">Reset password</button>' +
+                '<button class="btn small danger" data-user-delete="' + esc(u.id) + '">Delete</button>' +
+                '</div></td></tr>').join('') ||
+                '<tr><td colspan="7" class="muted">No users yet</td></tr>';
+            $('#usersTable').innerHTML = rows;
+            $$('[data-user-disable]').forEach(b => b.onclick = async () => { try { await api('/api/admin/users/' + encodeURIComponent(b.dataset.userDisable), { method: 'PUT', body: JSON.stringify({ enabled: false }) }); await loadUsers(); } catch (e) { toast(e.message); } });
+            $$('[data-user-enable]').forEach(b => b.onclick = async () => { try { await api('/api/admin/users/' + encodeURIComponent(b.dataset.userEnable), { method: 'PUT', body: JSON.stringify({ enabled: true }) }); await loadUsers(); } catch (e) { toast(e.message); } });
+            $$('[data-user-reset]').forEach(b => b.onclick = () => ayResetPassword(b.dataset.userReset));
+            $$('[data-user-delete]').forEach(b => b.onclick = async () => {
+                if (!window.confirm('Delete this user?')) return;
+                try { await api('/api/admin/users/' + encodeURIComponent(b.dataset.userDelete), { method: 'DELETE' }); await loadUsers(); }
+                catch (e) { toast(e.message); }
+            });
+        }
+        function userForm() {
+            openModal('Create user', '<div class="form-grid">' +
+                '<div class="form-row"><label>NAME</label><input class="field" id="ufName"></div>' +
+                '<div class="form-row"><label>EMAIL</label><input class="field" id="ufEmail" type="email"></div>' +
+                '<div class="form-row"><label>PASSWORD</label><input class="field" id="ufPassword" type="password" autocomplete="new-password"></div>' +
+                '<div class="form-row"><label>ROLE</label><select class="field" id="ufRole"><option value="user">User</option><option value="admin">Admin</option></select></div></div>',
+                [{ label: 'Create user', cls: 'green', fn: async () => {
+                    const body = { name: $('#ufName').value.trim(), email: $('#ufEmail').value.trim(), role: $('#ufRole').value };
+                    const pw = $('#ufPassword').value;
+                    if (pw) body.password = pw;
+                    try {
+                        const created = await api('/api/admin/users', { method: 'POST', body: JSON.stringify(body) });
+                        closeModal();
+                        openModal('Copy this API key now', '<p class="sub">This secret is displayed once. Store it securely before closing.</p><textarea class="field mono" id="newUserKey" rows="3" readonly>' + esc(created.apiKey) + '</textarea><button class="btn small" id="copyUserKey">Copy key</button>', []);
+                        $('#copyUserKey').onclick = () => navigator.clipboard.writeText(created.apiKey).then(() => toast('API key copied'));
+                        await loadUsers();
+                    } catch (e) { toast('Create user failed: ' + e.message); }
+                } }]);
+        }
+        if ($('#addUserBtn')) $('#addUserBtn').onclick = userForm;
+
+        // Models: catalogue with alias + provider state, Test + Playground.
+        async function loadModels() {
+            const body = await api('/api/admin/provider-models');
+            models = [];
+            for (const pr of body.providers || []) {
+                for (const m of pr.models || []) {
+                    models.push({
+                        id: m.provider + '::' + m.model, providerId: m.provider, provider: m.provider,
+                        kind: m.provider, name: m.model, upstream: m.model, alias: m.alias || '',
+                        caps: [], context: '', contextLength: 0, contextSource: '',
+                        enabled: !!m.enabled, usage: {}, firstSeen: null, lastSeen: null,
+                        family: '', quant: '', size: 0, source: 'db', providerEnabled: !!pr.enabled,
+                    });
+                }
+            }
+            loaded = new Set(models.filter(m => m.enabled).map(m => m.id));
+            renderModels(); renderRuntime(); renderDashboard();
+        }
+        function renderModels() {
+            const q = ($('#modelSearch')?.value || '').toLowerCase(), pf = $('#modelProviderFilter')?.value || 'all', sf = $('#modelStatusFilter')?.value || 'all';
+            const list = models.filter(m => (m.id + ' ' + m.provider + ' ' + (m.alias || '')).toLowerCase().includes(q) && (pf === 'all' || m.providerId === pf) && (sf === 'all' || (sf === 'enabled' ? m.enabled : !m.enabled)));
+            $('#modelsGrid').innerHTML = list.map(m =>
+                '<article class="model-card"><div class="model-card-head"><div>' +
+                '<div class="model-card-name">' + esc(m.alias || m.id) + '</div>' +
+                '<div class="model-card-meta">' + esc(m.provider) + ' · ' + esc(m.name) + '</div></div>' +
+                '<span class="tag ' + (m.enabled && m.providerEnabled ? 'green' : 'red') + '">' +
+                (m.enabled && m.providerEnabled ? 'Enabled' : 'Disabled') + '</span></div>' +
+                '<div class="model-card-actions">' +
+                '<button class="btn" data-model-test="' + esc(m.id) + '">Test</button>' +
+                '<button class="btn" data-model-playground="' + esc(m.id) + '">Playground</button>' +
+                '<button class="btn ' + (m.enabled ? 'danger' : 'softgreen') + '" data-model-enabled="' + esc(m.id) + '">' + (m.enabled ? 'Turn off' : 'Turn on') + '</button>' +
+                '</div><div class="item-sub" id="ay-test-' + esc(m.id.replace(/[^a-zA-Z0-9_-]/g, '_')) + '"></div></article>').join('');
+            $('#modelCount').textContent = list.length + ' model' + (list.length === 1 ? '' : 's');
+            $('#modelCountBadge').textContent = list.length + ' shown';
+            $('#modelsEmpty').style.display = list.length ? 'none' : 'block';
+            const filter = $('#modelProviderFilter'), current = filter.value;
+            filter.innerHTML = '<option value="all">All providers</option>' + providers.map(p => '<option value="' + esc(p.id) + '">' + esc(p.id) + '</option>').join('');
+            if ([...filter.options].some(o => o.value === current)) filter.value = current;
+            $$('[data-model-enabled]').forEach(b => b.onclick = () => toggleCatalogModel(b.dataset.modelEnabled));
+            $$('[data-model-test]').forEach(b => b.onclick = () => ayTestModel(b.dataset.modelTest));
+            $$('[data-model-playground]').forEach(b => b.onclick = () => {
+                const m = models.find(x => x.id === b.dataset.modelPlayground);
+                window.location.href = m && m.alias ? '/chat?model=' + encodeURIComponent(m.alias) : '/chat';
+            });
+        }
+        async function ayTestModel(id) {
+            const m = models.find(x => x.id === id);
+            if (!m) return;
+            const slot = document.getElementById('ay-test-' + id.replace(/[^a-zA-Z0-9_-]/g, '_'));
+            if (slot) slot.textContent = 'Testing…';
+            try {
+                const out = await api('/api/admin/models/test', { method: 'POST', body: JSON.stringify({ provider: m.providerId, model: m.name }) });
+                if (slot) slot.textContent = out.ok
+                    ? 'OK in ' + out.ms + ' ms — ' + (out.answer || '')
+                    : 'Failed in ' + out.ms + ' ms — ' + (out.error || 'provider-failed');
+            } catch (e) { if (slot) slot.textContent = 'Test failed: ' + e.message; }
+        }
+        function populateChatModels() {
+            const sel = $('#chatModel'); if (!sel) return;
+            const old = sel.value;
+            const usable = models.filter(m => m.enabled && m.providerEnabled && m.alias);
+            sel.innerHTML = usable.map(m => '<option value="' + esc(m.alias) + '">' + esc(m.alias) + ' (' + esc(m.provider) + ')</option>').join('') || '<option value="">no models</option>';
+            if (usable.some(m => m.alias === old)) sel.value = old;
+            const base = $('#chatBase');
+            if (base && !base.value) base.value = location.origin + '/v1';
+        }
+
+        // Providers: add a Test button (backend action test existed, UI did not).
+        function renderProviders() {
+            const q = ($('#providerSearch')?.value || '').toLowerCase();
+            const f = $('#providerFilter')?.value || 'all';
+            const list = providers.filter(p => (p.id + ' ' + p.kind + ' ' + p.url).toLowerCase().includes(q) && (f === 'all' || (f === 'enabled' ? p.enabled : !p.enabled)));
+            $('#providersTable').innerHTML = list.map(p =>
+                '<tr><td><div class="item-name">' + esc(p.id) + '</div><div class="item-sub mono">' + esc(p.source || 'env') + (p.lastError ? ' · ' + esc(p.lastError) : '') + '</div></td>' +
+                '<td><span class="tag">' + esc(p.kind) + '</span></td>' +
+                '<td class="mono" style="font-size:9px">' + esc(p.url) + (p.socket ? '<br>' + esc(p.socket) : '') + '</td>' +
+                '<td>' + p.count + ' model' + (p.count === 1 ? '' : 's') + '</td>' +
+                '<td>' + (p.enabled ? '<span class="tag green"><span class="dot"></span> Enabled</span>' : '<span class="tag red">Disabled</span>') + '</td>' +
+                '<td><div class="row-actions">' +
+                '<button class="btn small" data-provider-detail="' + esc(p.id) + '">View</button>' +
+                '<button class="btn small" data-provider-edit="' + esc(p.id) + '">Edit</button>' +
+                '<button class="btn small" data-provider-test="' + esc(p.id) + '">Test</button>' +
+                '<button class="btn small" data-provider-toggle="' + esc(p.id) + '">' + (p.enabled ? 'Disable' : 'Enable') + '</button>' +
+                '<button class="btn small" data-provider-sync="' + esc(p.id) + '">Sync</button>' +
+                (p.source === 'admin' ? '<button class="btn small danger" data-provider-delete="' + esc(p.id) + '">Delete</button>' : '') +
+                '</div></td></tr>').join('') || '<tr><td colspan="6"><div class="empty">No providers match this filter.</div></td></tr>';
+            $('#providerCount').textContent = list.length + ' provider' + (list.length === 1 ? '' : 's');
+            $$('[data-provider-detail]').forEach(b => b.onclick = () => providerDetail(b.dataset.providerDetail));
+            $$('[data-provider-edit]').forEach(b => b.onclick = () => providerForm(b.dataset.providerEdit));
+            $$('[data-provider-test]').forEach(b => b.onclick = async () => {
+                try {
+                    const out = await api('/api/admin/providers', { method: 'POST', body: JSON.stringify({ action: 'test', id: b.dataset.providerTest }) });
+                    toast('Provider test OK: ' + out.count + ' models in ' + out.ms + ' ms');
+                } catch (e) { toast('Provider test failed: ' + e.message); }
+            });
+            $$('[data-provider-toggle]').forEach(b => b.onclick = () => toggleProvider(b.dataset.providerToggle));
+            $$('[data-provider-sync]').forEach(b => b.onclick = async () => { await syncProvider(b.dataset.providerSync); await loadModels().catch(() => { }); });
+            $$('[data-provider-delete]').forEach(b => b.onclick = () => deleteProvider(b.dataset.providerDelete));
+        }
+        if ($('#syncAllBtn')) $('#syncAllBtn').onclick = async () => {
+            try {
+                await api('/api/admin/providers', { method: 'POST', body: JSON.stringify({ action: 'sync' }) });
+                toast('Provider sync done');
+                await loadProviders(); await loadModels();
+                if ($('#view-services')?.classList.contains('active')) await loadAyServices();
+                if ($('#view-agents')?.classList.contains('active')) await loadAyAgents();
+            } catch (e) { toast('Sync failed: ' + e.message); }
+        };
+
+        // Service Mapping: multi-select provider models per service
+        // (smart-route-group style: many providers, many models).
+        let ayCatalogue = [];
+        async function ayLoadCatalogue() {
+            const body = await api('/api/admin/provider-models');
+            ayCatalogue = body.providers || [];
+            return ayCatalogue;
+        }
+        async function loadAyServices() {
+            const box = $('#ayServicesBox'); if (!box) return;
+            box.innerHTML = 'Loading…';
+            try {
+                const [catalogue, svc] = await Promise.all([ayLoadCatalogue(), api('/api/admin/services')]);
+                const services = svc.services || [];
+                box.innerHTML = services.map(svcRow => {
+                    const mapped = new Set((svcRow.models || []).map(m => m.provider + '::' + m.model));
+                    const groups = catalogue.map(pr =>
+                        '<div class="item-sub" style="margin-top:8px"><strong>' + esc(pr.id) + '</strong>' + (pr.enabled ? '' : ' (disabled)') + '</div>' +
+                        (pr.models || []).map(m =>
+                            '<label style="display:block;padding:2px 0"><input type="checkbox" data-ay-service-model="' + esc(svcRow.service) + '" value="' + esc(m.provider + '::' + m.model) + '"' +
+                            (mapped.has(m.provider + '::' + m.model) ? ' checked' : '') + '> ' +
+                            esc(m.alias || m.model) + ' <span class="muted">(' + esc(m.model) + (m.enabled ? '' : ', disabled') + ')</span></label>').join('')
+                    ).join('');
+                    return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><div>' +
+                        '<div class="panel-title">' + esc(svcRow.service) + '</div>' +
+                        '<div class="panel-desc">' + esc(svcRow.description || '') + '</div>' +
+                        '<div class="item-sub">Currently mapped: ' +
+                        ((svcRow.models || []).map(m => esc(m.provider) + ' / ' + esc(m.model) + ' (' + esc(m.source) + ')').join(', ') || 'none — chat-completion fallback answers honestly') +
+                        '</div></div>' +
+                        '<button class="btn green small" data-ay-service-save="' + esc(svcRow.service) + '">Save mapping</button></div>' +
+                        '<div class="panel-body">' + (groups || '<div class="muted">No provider models yet — add or sync a provider first.</div>') + '</div></div>';
+                }).join('');
+                $$('[data-ay-service-save]').forEach(b => b.onclick = () => aySaveService(b.dataset.ayServiceSave, services));
+            } catch (e) { box.innerHTML = 'Failed: ' + esc(e.message); }
+        }
+        async function aySaveService(service, services) {
+            const current = new Set(((services.find(x => x.service === service) || {}).models || []).map(m => m.provider + '::' + m.model));
+            const wanted = new Set($$('[data-ay-service-model="' + service + '"]:checked').map(i => i.value));
+            try {
+                for (const key of wanted) {
+                    if (!current.has(key)) {
+                        const [provider, model] = key.split('::');
+                        await api('/api/admin/services/' + encodeURIComponent(service) + '/models', { method: 'POST', body: JSON.stringify({ provider, model }) });
+                    }
+                }
+                for (const key of current) {
+                    if (!wanted.has(key)) {
+                        const [provider, model] = key.split('::');
+                        await api('/api/admin/services/' + encodeURIComponent(service) + '/models', { method: 'DELETE', body: JSON.stringify({ provider, model }) });
+                    }
+                }
+                toast(service + ' mapping saved');
+                await loadAyServices();
+            } catch (e) { toast('Mapping failed: ' + e.message); }
+        }
+
+        // Agents: map any agent to a specific provider model (DB write).
+        async function loadAyAgents() {
+            const box = $('#ayAgentsBox'); if (!box) return;
+            box.innerHTML = 'Loading…';
+            try {
+                const [catalogue, body] = await Promise.all([ayLoadCatalogue(), api('/api/admin/agents')]);
+                const options = catalogue.flatMap(pr => (pr.models || []).map(m =>
+                    '<option value="' + esc(m.model) + '">' + esc(pr.id) + ' / ' + esc(m.alias || m.model) + ' (' + esc(m.model) + ')</option>')).join('');
+                box.innerHTML = '<div class="table-wrap" style="border:0"><table><thead><tr><th>AGENT</th><th>ALIAS</th><th>CURRENT MODEL</th><th>MAP TO MODEL</th><th>ACTION</th></tr></thead><tbody>' +
+                    (body.agents || []).map(a =>
+                        '<tr><td><div class="item-name">' + esc(a.name || a.id) + '</div><div class="item-sub">' + esc(a.id) + '</div></td>' +
+                        '<td>' + esc(a.alias || '—') + '</td><td class="mono">' + esc(a.model || '—') + '</td>' +
+                        '<td><select class="field" id="ay-agent-model-' + esc(a.id) + '">' + options + '</select></td>' +
+                        '<td><button class="btn small green" data-ay-agent-save="' + esc(a.id) + '">Save</button></td></tr>').join('') +
+                    '</tbody></table></div>';
+                for (const a of body.agents || []) {
+                    const sel = document.getElementById('ay-agent-model-' + a.id);
+                    if (sel && [...sel.options].some(o => o.value === a.model)) sel.value = a.model;
+                }
+                $$('[data-ay-agent-save]').forEach(b => b.onclick = async () => {
+                    const sel = document.getElementById('ay-agent-model-' + b.dataset.ayAgentSave);
+                    try {
+                        await api('/api/admin/agents', { method: 'POST', body: JSON.stringify({ id: b.dataset.ayAgentSave, model: sel.value }) });
+                        toast('Agent model saved — next chat uses it');
+                        await loadAyAgents();
+                    } catch (e) { toast('Agent save failed: ' + e.message); }
+                });
+            } catch (e) { box.innerHTML = 'Failed: ' + esc(e.message); }
+        }
+
+        // Connectors: status, connect/disconnect, who uses which.
+        const AY_CONNECTOR_FIELDS = {
+            'facebook-ads': ['accessToken', 'adAccountId'],
+            messenger: ['pageAccessToken', 'pageId', 'verifyToken', 'appSecret'],
+            whatsapp: ['accessToken', 'phoneNumberId', 'verifyToken', 'appSecret'],
+        };
+        async function loadAyConnectors() {
+            const box = $('#ayConnectorsBox'); if (!box) return;
+            box.innerHTML = 'Loading…';
+            try {
+                const [list, usage] = await Promise.all([
+                    api('/api/admin/connectors'), api('/api/admin/connector-usage'),
+                ]);
+                const cards = (list.connectors || []).map(c => {
+                    const fields = AY_CONNECTOR_FIELDS[c.name] || [];
+                    return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><div>' +
+                        '<div class="panel-title">' + esc(c.name) + '</div>' +
+                        '<div class="item-sub">' + (c.connected ? 'Connected (shared/admin)' : 'Not connected') +
+                        (c.updatedAt ? ' · updated ' + esc(new Date(c.updatedAt).toLocaleString()) : '') + '</div></div>' +
+                        (c.connected ? '<button class="btn small danger" data-ay-conn-disconnect="' + esc(c.name) + '">Disconnect</button>' : '') +
+                        '</div><div class="panel-body"><div class="form-grid">' +
+                        fields.map(f => '<div class="form-row"><label>' + esc(f) + '</label><input class="field" type="password" autocomplete="off" id="ay-conn-' + esc(c.name) + '-' + esc(f) + '"></div>').join('') +
+                        '</div><button class="btn green small" data-ay-conn-connect="' + esc(c.name) + '">Connect</button></div></div>';
+                }).join('');
+                const usageRows = (usage.usage || []).map(u =>
+                    '<tr><td>' + esc(u.connector) + '</td><td>' + esc(u.scope) + '</td><td>' +
+                    esc(u.userName || '') + (u.userEmail ? ' (' + esc(u.userEmail) + ')' : '') + '</td><td>' +
+                    (u.connected ? 'Connected' : 'Not connected') + '</td><td>' +
+                    (u.updatedAt ? esc(new Date(u.updatedAt).toLocaleString()) : '—') + '</td></tr>').join('') ||
+                    '<tr><td colspan="5" class="muted">No connector configs yet</td></tr>';
+                const auditRows = (usage.audit || []).map(a =>
+                    '<tr><td>' + esc(a.connector) + '</td><td>' + esc(a.userId || 'admin') + '</td><td>' + esc(String(a.calls)) + '</td><td>' +
+                    (a.lastAt ? esc(new Date(a.lastAt).toLocaleString()) : '—') + '</td></tr>').join('') ||
+                    '<tr><td colspan="4" class="muted">No connector calls yet</td></tr>';
+                box.innerHTML = cards +
+                    '<div class="panel"><div class="panel-head"><div class="panel-title">Who uses which connector</div></div>' +
+                    '<div class="table-wrap" style="border:0"><table><thead><tr><th>CONNECTOR</th><th>SCOPE</th><th>USER</th><th>STATUS</th><th>UPDATED</th></tr></thead><tbody>' + usageRows + '</tbody></table></div>' +
+                    '<div class="panel-head"><div class="panel-title">Call audit (counts only)</div></div>' +
+                    '<div class="table-wrap" style="border:0"><table><thead><tr><th>CONNECTOR</th><th>USER ID</th><th>CALLS</th><th>LAST</th></tr></thead><tbody>' + auditRows + '</tbody></table></div></div>';
+                $$('[data-ay-conn-connect]').forEach(b => b.onclick = async () => {
+                    const name = b.dataset.ayConnConnect;
+                    const credentials = {};
+                    for (const f of AY_CONNECTOR_FIELDS[name] || []) {
+                        const el = document.getElementById('ay-conn-' + name + '-' + f);
+                        if (el && el.value.trim()) credentials[f] = el.value.trim();
+                    }
+                    try {
+                        await api('/api/admin/connectors/' + encodeURIComponent(name) + '/connect', { method: 'POST', body: JSON.stringify({ credentials }) });
+                        toast(name + ' connected');
+                        await loadAyConnectors();
+                    } catch (e) { toast('Connect failed: ' + e.message); }
+                });
+                $$('[data-ay-conn-disconnect]').forEach(b => b.onclick = async () => {
+                    if (!window.confirm('Disconnect ' + b.dataset.ayConnDisconnect + '?')) return;
+                    try {
+                        await api('/api/admin/connectors/' + encodeURIComponent(b.dataset.ayConnDisconnect) + '/disconnect', { method: 'DELETE' });
+                        toast('Disconnected');
+                        await loadAyConnectors();
+                    } catch (e) { toast('Disconnect failed: ' + e.message); }
+                });
+            } catch (e) { box.innerHTML = 'Failed: ' + esc(e.message); }
+        }
+
+        // Conversations: sessions grouped by user, view + delete.
+        async function loadAyConversations() {
+            const box = $('#ayConversationsBox'); if (!box) return;
+            box.innerHTML = 'Loading…';
+            try {
+                const body = await api('/api/admin/sessions');
+                box.innerHTML = (body.users || []).map(g =>
+                    '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><div>' +
+                    '<div class="panel-title">' + esc(g.user.name) + ' (' + esc(g.user.role) + ')</div>' +
+                    '<div class="item-sub">' + esc(g.user.email || g.user.id) + ' · ' +
+                    g.loginSessions.filter(x => x.active).length + ' active login session(s) · ' +
+                    g.connectSessions.length + ' connect session(s) · ' +
+                    g.conversations.length + ' conversation(s)</div></div></div>' +
+                    '<div class="panel-body">' +
+                    (g.conversations.length ? g.conversations.map(c =>
+                        '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border,#333)">' +
+                        '<div><div class="item-name">' + esc(c.title || 'Untitled') + '</div>' +
+                        '<div class="item-sub">' + esc(c.id) + ' · ' + c.messageCount + ' messages · updated ' +
+                        esc(new Date(c.updatedAt).toLocaleString()) + '</div></div>' +
+                        '<div class="row-actions"><button class="btn small" data-ay-conv-view="' + esc(c.id) + '">View</button>' +
+                        '<button class="btn small danger" data-ay-conv-delete="' + esc(c.id) + '">Delete</button></div></div>').join('')
+                        : '<div class="muted">No conversations</div>') +
+                    '</div></div>').join('') || '<div class="muted">No users</div>';
+                $$('[data-ay-conv-view]').forEach(b => b.onclick = async () => {
+                    try {
+                        const out = await api('/api/admin/conversations/' + encodeURIComponent(b.dataset.ayConvView));
+                        openModal('Conversation — ' + (out.conversation.title || out.conversation.id),
+                            '<div style="max-height:55vh;overflow:auto">' +
+                            (out.messages || []).map(m => '<p><strong>' + esc(m.role) + ':</strong> ' + esc(m.content) + '</p>').join('') +
+                            '</div>', []);
+                    } catch (e) { toast('View failed: ' + e.message); }
+                });
+                $$('[data-ay-conv-delete]').forEach(b => b.onclick = async () => {
+                    if (!window.confirm('Delete this conversation?')) return;
+                    try {
+                        await api('/api/admin/conversations/' + encodeURIComponent(b.dataset.ayConvDelete), { method: 'DELETE' });
+                        toast('Conversation deleted');
+                        await loadAyConversations();
+                    } catch (e) { toast('Delete failed: ' + e.message); }
+                });
+            } catch (e) { box.innerHTML = 'Failed: ' + esc(e.message); }
+        }
+
+        const AY_LOADERS = {
+            services: loadAyServices, agents: loadAyAgents,
+            connectors: loadAyConnectors, conversations: loadAyConversations,
+        };
+        $$('[data-ay-view]').forEach(b => b.addEventListener('click', () => {
+            const view = b.dataset.ayView;
+            if (typeof go === 'function') go(view);
+            else {
+                $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + view));
+                $$('.nav').forEach(x => x.classList.toggle('active', x.dataset.view === view || x.dataset.ayView === view));
+            }
+            AY_LOADERS[view]().catch(e => toast('Load failed: ' + e.message));
+        }));
+        ayCheckDefaultPassword();
+    </script>
 </body>
+
 
 </html>

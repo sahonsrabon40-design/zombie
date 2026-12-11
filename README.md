@@ -166,15 +166,22 @@ DB only. Three services exist:
 Rules that hold by construction:
 
 - A route that processes audio looks up **only** the models mapped
-  to the `audio` service, by the service's parameters. If none is
-  mapped, the response says so directly — `501 not_implemented`,
-  "no model is mapped to the audio service". Never a silent
-  fallback to another model, never a fake success.
+  to the `audio` service, by the service's parameters. **Phase AY
+  behaviour change:** if none is mapped, the request is answered
+  through the normal chat loop instead of failing — an honest JSON
+  with `mapped:false`, `fallback:"chat-completion"`, the service
+  name, and the model's text answer. Never fake audio/video bytes,
+  never a silent substitution: an asked unknown alias is still
+  `404 model_not_found`, and a mapped model with no adapter is
+  still an honest `501 not_implemented`.
 - Adding a model and mapping it to a service (seed file or admin
   route) makes the route find it with no code change — the
   future-model rule, proven by `tests/test-phase-at.js` (42/42).
-- Video has zero models mapped and no invented processing: every
-  video request fails closed with a clear message.
+- Video has zero models mapped and no invented processing: with
+  no mapping, a video request gets the same honest chat-completion
+  fallback; no video bytes are ever faked. Image parts in chat
+  with no image mapping complete via an honest placeholder, so the
+  model answers without pretending it saw the image.
 
 Admin routes (admin-only):
 
@@ -196,6 +203,43 @@ curl -s -X DELETE http://127.0.0.1:5050/api/admin/services/audio/models \
 Admin mappings are stored in the DB with source `admin` and are
 never removed by boot sync; seed mappings (source `seed`) are
 reconciled from the evidence each boot.
+
+---
+
+## Setup script and login (Phase AY)
+
+On a fresh Linux machine, one command does the whole setup —
+Node check/install, Caddy install when missing (guarded,
+idempotent; apt/dnf/pacman), Caddyfile rendered from the edge
+template, `.env` created when missing (never overwritten), DB
+seeded via boot, gateway + Caddy started, URLs printed:
+
+```bash
+bash scripts/setup.sh            # full setup
+bash scripts/setup.sh --dry-run  # print the plan, change nothing
+```
+
+Options: `--check`, `--yes`, `--skip-caddy`, `--no-start`. The
+actual package installation and the Caddy TLS handshake are
+**UNVERIFIED** in the build environment (`bash -n` + dry-run
+verified).
+
+The home page (`GET /`) has Login / Registration / Chat menus.
+Humans log in with email + password (`POST /api/auth/login`,
+scrypt-hashed, rate-limited) or with an API key; the role decides
+the landing page — `user` → `/chat`, `admin` → `/admin`. On first
+boot a default admin and a default user account are seeded
+create-if-missing (an existing account — including a changed
+password — is never overwritten; override with `ADMIN_EMAIL`,
+`ADMIN_PASSWORD`, `DEFAULT_USER_EMAIL`, `DEFAULT_USER_PASSWORD`).
+While a default password is active the boot log warns and the
+admin panel shows a banner: **change it first** (panel, or
+`POST /api/auth/change-password`). The admin panel (`/admin`) is a
+thin shell over the API: Service Mapping (multi-select across
+providers), Agents model mapping, Connectors with a who-uses-what
+view, Conversations grouped by user, user management, per-model
+Test + Playground, and provider add/test/sync/delete. Chat
+conversations are stored server-side per user and reloadable.
 
 ---
 
@@ -566,7 +610,7 @@ same multipart a browser sends).
 ## Verifying the whole system
 
 ```bash
-bash tools/run-all-tests.sh   # counted suite: 3,862 asserts, 0 fail, 69 files OK
+bash tools/run-all-tests.sh   # counted suite: 3,954 asserts, 0 fail, 70 files OK
 node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
 ```
 

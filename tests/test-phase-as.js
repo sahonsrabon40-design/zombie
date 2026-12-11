@@ -14,9 +14,9 @@
 //      (get_time) with the final answer reflecting the tool result;
 //      streaming surfaces tool_calls in the terminal chunk, never as
 //      raw text tokens.
-//   f. image_url parts: 400 media_not_supported without supports_media;
+//   f. image_url parts: Phase AY honest placeholder without a mapping;
 //      with supports_media=1 the part reaches the canned provider.
-//   g. /v1/audio/* exist and fail closed 501 (no audio provider).
+//   g. /v1/audio/*: Phase AY no-mapping chat-completion fallback.
 //   h. /v1/completions (JSON + SSE) and /v1/embeddings are real
 //      against the canned provider.
 //   i. Client system messages are dropped (the gateway builds its own
@@ -388,17 +388,21 @@ async function mainTest() {
     JSON.stringify(usageFrame && usageFrame.usage),
   );
 
-  // ── f. media: 400 without capability, pass-through with it ─────────
+  // ── f. media: Phase AY honest placeholder without a mapping,
+    // pass-through with it (was 400 media_not_supported before AY) ──
   const imgMsg = [{ role: "user", content: [{ type: "text", text: "What is in this image?" }, { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }] }];
   const markM0 = seenRequests.length;
   const imgNo = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
   const imgNoBody = parse(imgNo.text);
   check(
-    "f: image input without media capability is a 400 media_not_supported",
-    imgNo.status === 400 && imgNoBody.error && imgNoBody.error.code === "media_not_supported",
+    "f: image input without a mapping completes 200 (Phase AY fallback)",
+    imgNo.status === 200 && imgNoBody.choices && imgNoBody.choices[0].message.content.length > 0,
     "status=" + imgNo.status + " " + imgNo.text.slice(0, 160),
   );
-  check("f: the refused image never reached the provider", seenRequests.length === markM0);
+  check("f: provider got the honest placeholder, never the image part",
+    seenRequests.length > markM0 &&
+    JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("no image model is mapped") &&
+    !JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("image_url"));
   state.db.prepare("UPDATE models SET supports_media = 1 WHERE name = ? AND provider = ?").run(REAL_MODEL, "custom_1");
   // Phase AT: the flag is evidence — the sync feeds the "image"
   // service mapping, and the gate reads the mapping, not the flag.
@@ -411,23 +415,27 @@ async function mainTest() {
     !!imgReq && imgReq.messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url")),
     JSON.stringify(imgReq && imgReq.messages),
   );
-  // Negative control: back to NULL, the same image is refused again.
+  // Back to NULL: the mapping is gone, the honest placeholder returns.
   state.db.prepare("UPDATE models SET supports_media = NULL WHERE name = ? AND provider = ?").run(REAL_MODEL, "custom_1");
   // Phase AT: the sync removes the seed row whose evidence is gone.
   syncServiceMappings(state.db);
   const imgAgain = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
-  check("f: with the flag cleared, the same image is a 400 again", imgAgain.status === 400);
+  check("f: with the flag cleared, the same image completes via placeholder again",
+    imgAgain.status === 200 &&
+    JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("no image model is mapped"));
 
-  // ── g. audio routes exist and fail closed ───────────────────────────
+  // ── g. audio routes: Phase AY no-mapping chat fallback ──────────────
   const trans = await req("POST", "/v1/audio/transcriptions", { key: userKey, body: { model: ALIAS } });
   const transBody = parse(trans.text);
   check(
-    "g: transcriptions is a 501 not_implemented (no audio provider)",
-    trans.status === 501 && transBody.error && transBody.error.code === "not_implemented",
+    "g: transcriptions with no mapping is the honest chat fallback",
+    trans.status === 200 && transBody.mapped === false && transBody.fallback === "chat-completion" &&
+      transBody.service === "audio" && typeof transBody.answer === "string",
     "status=" + trans.status + " " + trans.text.slice(0, 160),
   );
   const speech = await req("POST", "/v1/audio/speech", { key: userKey, body: { model: ALIAS, input: "hello" } });
-  check("g: speech is a 501 not_implemented", speech.status === 501 && parse(speech.text).error && parse(speech.text).error.code === "not_implemented");
+  check("g: speech with no mapping is the honest chat fallback",
+    speech.status === 200 && parse(speech.text).mapped === false && parse(speech.text).service === "audio");
 
   // ── h. /v1/completions (JSON + SSE) and /v1/embeddings ─────────────
   const comp = await req("POST", "/v1/completions", { key: userKey, body: { prompt: "Say hello" } });

@@ -3,8 +3,8 @@
 // canned provider, then proves the service-group contract:
 //   a. Boot seeds the three services (audio / video / image) with zero
 //      mapped models; GET /api/admin/services lists them (admin-only).
-//   b. An empty service says so directly: audio + video routes answer
-//      501 "no model is mapped to the <service> service" — JSON body,
+//   b. An empty service: Phase AY honest chat-completion fallback
+//      (mapped:false) — JSON body,
 //      multipart body, asked alias, unknown alias, no alias.
 //   c. Admin map/unmap: mapping a model to audio makes the route find
 //      it (501 "not implemented for this provider" — the lookup now
@@ -203,37 +203,38 @@ async function mainTest() {
   const svcUser = await req("GET", "/api/admin/services", { key: userKey });
   check("a: a non-admin listing services is a 403", svcUser.status === 403, "status=" + svcUser.status);
 
-  // ── b. an empty service says so directly ─────────────────────────
+  // ── b. an empty service: Phase AY honest chat fallback ───────────
   const trans = await req("POST", "/v1/audio/transcriptions", { key: userKey, body: { model: ALIAS } });
   const transBody = parse(trans.text);
   check(
-    "b: transcriptions with an asked alias is a 501 naming the empty audio service",
-    trans.status === 501 && transBody.error && transBody.error.code === "not_implemented" &&
-      typeof transBody.error.message === "string" && transBody.error.message.indexOf("no model is mapped to the audio service") !== -1,
+    "b: transcriptions with an asked alias is the honest fallback (mapped:false)",
+    trans.status === 200 && transBody.mapped === false && transBody.fallback === "chat-completion" &&
+      transBody.service === "audio" && typeof transBody.answer === "string",
     "status=" + trans.status + " " + trans.text.slice(0, 200),
   );
   const transNoModel = await req("POST", "/v1/audio/transcriptions", { key: userKey, body: {} });
   check(
-    "b: transcriptions with no model is the same 501",
-    transNoModel.status === 501 && parse(transNoModel.text).error && parse(transNoModel.text).error.message === "no model is mapped to the audio service",
+    "b: transcriptions with no model is the same fallback",
+    transNoModel.status === 200 && parse(transNoModel.text).mapped === false &&
+      parse(transNoModel.text).service === "audio",
     "status=" + transNoModel.status + " " + transNoModel.text.slice(0, 160),
   );
   const transBad = await req("POST", "/v1/audio/transcriptions", { key: userKey, body: { model: "no-such-model" } });
   check(
-    "b: transcriptions with an unknown alias is still the empty-service 501 (the service is empty, whatever was asked)",
-    transBad.status === 501 && parse(transBad.text).error && parse(transBad.text).error.message === "no model is mapped to the audio service",
+    "b: transcriptions with an unknown alias is 404 (Phase AY: no silent substitution)",
+    transBad.status === 404 && parse(transBad.text).error && parse(transBad.text).error.code === "model_not_found",
     "status=" + transBad.status + " " + transBad.text.slice(0, 160),
   );
   const speech = await req("POST", "/v1/audio/speech", { key: userKey, body: { model: ALIAS, input: "hello" } });
   check(
-    "b: speech with an asked alias is a 501 naming the empty audio service",
-    speech.status === 501 && parse(speech.text).error && parse(speech.text).error.message === "no model is mapped to the audio service",
+    "b: speech with an asked alias is the honest fallback",
+    speech.status === 200 && parse(speech.text).mapped === false && parse(speech.text).service === "audio",
     "status=" + speech.status + " " + speech.text.slice(0, 160),
   );
   const video = await req("POST", "/v1/video/generations", { key: userKey, body: { model: ALIAS, prompt: "a cat" } });
   check(
-    "b: video generations is a 501 naming the empty video service",
-    video.status === 501 && parse(video.text).error && parse(video.text).error.message === "no model is mapped to the video service",
+    "b: video generations with no mapping is the honest fallback",
+    video.status === 200 && parse(video.text).mapped === false && parse(video.text).service === "video",
     "status=" + video.status + " " + video.text.slice(0, 160),
   );
   // Multipart transcriptions: the model field travels as a text part.
@@ -247,8 +248,9 @@ async function mainTest() {
   });
   const transMultiText = await transMulti.text();
   check(
-    "b: multipart transcriptions with a model field is the same empty-service 501",
-    transMulti.status === 501 && parse(transMultiText).error && parse(transMultiText).error.message === "no model is mapped to the audio service",
+    "b: multipart transcriptions with a model field is the same fallback",
+    transMulti.status === 200 && parse(transMultiText).mapped === false &&
+      parse(transMultiText).service === "audio",
     "status=" + transMulti.status + " " + transMultiText.slice(0, 160),
   );
 
@@ -306,8 +308,8 @@ async function mainTest() {
   check("c: admin unmaps the first model", unmap1.status === 200 && parse(unmap1.text).ok === true, "status=" + unmap1.status);
   const transEmpty = await req("POST", "/v1/audio/transcriptions", { key: userKey, body: { model: ALIAS } });
   check(
-    "c: after unmapping everything, the route is back to the empty-service 501",
-    transEmpty.status === 501 && parse(transEmpty.text).error && parse(transEmpty.text).error.message === "no model is mapped to the audio service",
+    "c: after unmapping everything, the route is back to the honest fallback",
+    transEmpty.status === 200 && parse(transEmpty.text).mapped === false,
     "status=" + transEmpty.status + " " + transEmpty.text.slice(0, 200),
   );
   const unmapMissing = await req("DELETE", "/api/admin/services/audio/models", { key: adminKey, body: { provider: "custom_1", model: REAL_MODEL } });
@@ -317,8 +319,10 @@ async function mainTest() {
   const imgMsg = [{ role: "user", content: [{ type: "text", text: "What is in this image?" }, { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }] }];
   const imgNo = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
   check(
-    "d: image input with no mapped image model is a 400 media_not_supported",
-    imgNo.status === 400 && parse(imgNo.text).error && parse(imgNo.text).error.code === "media_not_supported",
+    "d: image input with no mapped image model completes via honest placeholder (Phase AY)",
+    imgNo.status === 200 &&
+      JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("no image model is mapped") &&
+      !JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("image_url"),
     "status=" + imgNo.status + " " + imgNo.text.slice(0, 160),
   );
   // Admin decision without evidence: map the model, the gate passes.
@@ -333,7 +337,9 @@ async function mainTest() {
   );
   await req("DELETE", "/api/admin/services/image/models", { key: adminKey, body: { provider: "custom_1", model: REAL_MODEL } });
   const imgUnmapped = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
-  check("d: after unmapping, the same image is a 400 again", imgUnmapped.status === 400);
+  check("d: after unmapping, the same image completes via placeholder again",
+    imgUnmapped.status === 200 &&
+    JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("no image model is mapped"));
   // Evidence path: the flag feeds the mapping at sync time.
   state.db.prepare("UPDATE models SET supports_media = 1 WHERE name = ? AND provider = ?").run(REAL_MODEL, "custom_1");
   const sync1 = syncServiceMappings(state.db);
@@ -352,7 +358,9 @@ async function mainTest() {
   const sync2 = syncServiceMappings(state.db);
   check("d: the sync removes the seed row whose evidence is gone", sync2.added === 0 && sync2.removed === 1, JSON.stringify(sync2));
   const imgGone = await req("POST", "/v1/chat/completions", { key: userKey, body: { messages: imgMsg } });
-  check("d: with the evidence gone, the same image is a 400 again", imgGone.status === 400);
+  check("d: with the evidence gone, the same image completes via placeholder again",
+    imgGone.status === 200 &&
+    JSON.stringify(seenRequests[seenRequests.length - 1].messages).includes("no image model is mapped"));
   // An admin row survives the sync even when its evidence is gone.
   await req("POST", "/api/admin/services/image/models", { key: adminKey, body: { provider: "custom_1", model: REAL_MODEL } });
   const sync3 = syncServiceMappings(state.db);
