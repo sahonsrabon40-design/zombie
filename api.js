@@ -139,6 +139,7 @@ const { getIdentity, identityMetadata, identityPromptBlock } = require("./module
 const { getDomainConfig, detectDomain } = require("./lib/domain-config");
 const { loadAgents, resolveAgent, syncAgentPersonas } = require("./modules/agents");
 const adminRoutes = require("./lib/admin-routes");
+const connectors = require("./lib/connectors");
 const { loadAgentFiles } = require("./agent/index");
 const { manifest: toolsManifest } = require("./tools/zombiebd/tools-manifest");
 const createSessionRegistry = require("./lib/session-registry");
@@ -2411,9 +2412,15 @@ function createHttpHandler() {
       // Public: liveness + discovery + the route that issues a session.
       // Everything else needs a Bearer session token or an x-api-key
       // header (Phase M). /api/admin/* additionally needs role "admin".
+      // Phase AV: Meta webhook routes are public by necessity — Meta
+      // calls them with no gateway key. GET verify is checked against
+      // the stored verify_token; POST is checked by HMAC signature,
+      // so "public" here means "Meta-authenticated", not open.
       const isPublic =
         (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) ||
-        (req.method === "POST" && url.pathname === "/api/auth/verify");
+        (req.method === "POST" && url.pathname === "/api/auth/verify") ||
+        ((req.method === "GET" || req.method === "POST") &&
+          (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook"));
       const isConnect = req.method === "POST" && url.pathname === "/api/connect";
       let user = null;
       if (!isPublic && !isConnect) {
@@ -2462,8 +2469,79 @@ function createHttpHandler() {
           },
           DISABLED_MODELS: adminDisabledModels,
           log: (level, event, fields) => console.log("[" + level + "] " + event + " " + JSON.stringify(fields || {})),
+          // Phase AV: connector admin hooks — the facebook-ads MCP
+          // child is spawned/stopped with the DB-stored token (see
+          // lib/connectors/index.js). Other connectors need no process.
+          onConnectorConnected: async (name) => {
+            if (name === "facebook-ads") await connectors.startAdsMcp(state.db, externalMcp, APP_ROOT);
+          },
+          onConnectorDisconnected: async (name) => {
+            if (name === "facebook-ads") await connectors.stopAdsMcp(externalMcp);
+          },
         };
         if (await adminRoutes.handle(adminCtx, req, res, url.pathname, req.method)) return;
+      }
+
+      // ── Phase AV: dual-route connectors ──────────────────────
+      // Webhook routes (public — Meta-authenticated, see the gate
+      // above). GET verifies hub.challenge against the stored
+      // verify_token; POST verifies X-Hub-Signature-256 against the
+      // stored appSecret and stores inbound events only.
+      if (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook") {
+        const connector = url.pathname.includes("/messenger/") ? "messenger" : "whatsapp";
+        if (req.method === "GET") {
+          const r = connectors.webhooks.verifyChallenge(state.db, connector, Object.fromEntries(url.searchParams.entries()));
+          if (r.challenge !== undefined) {
+            res.writeHead(r.status, { "Content-Type": "text/plain" });
+            res.end(r.challenge);
+          } else {
+            sendJson(res, r.status, r.body);
+          }
+          return;
+        }
+        if (req.method === "POST") {
+          let raw;
+          try {
+            raw = await readRawBodyBuffer(req);
+          } catch (e) {
+            sendJson(res, 400, { error: e && e.message === "body-too-large" ? "body-too-large" : "read-failed" });
+            return;
+          }
+          const r = connectors.webhooks.receiveWebhook(state.db, connector, raw, req.headers["x-hub-signature-256"]);
+          sendJson(res, r.status, r.body);
+          return;
+        }
+      }
+
+      // The ONE customer endpoint: POST /api/connectors/:connector/call
+      // with {userId, action, params}. A non-admin may only use their
+      // OWN userId; an admin may call for any userId. The gateway
+      // holds the admin-configured connections and does the work —
+      // the customer stores no key and connects no API on their site.
+      if (req.method === "POST" && url.pathname.startsWith("/api/connectors/") && url.pathname.endsWith("/call")) {
+        const connector = decodeURIComponent(url.pathname.slice("/api/connectors/".length, -"/call".length));
+        const body = await bodyOr400();
+        if (body === null) return;
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(res, 400, { error: "body-required" });
+          return;
+        }
+        if (typeof body.userId !== "string" || body.userId.trim() === "") {
+          sendJson(res, 400, { error: "userId-required", reason: "call needs userId" });
+          return;
+        }
+        if (!user || (user.role !== "admin" && user.id !== body.userId)) {
+          sendJson(res, 403, { error: "forbidden", reason: "userId-mismatch" });
+          return;
+        }
+        const r = await connectors.actions.executeCustomerAction(state.db, {
+          connector,
+          action: body.action,
+          params: body.params,
+          userId: body.userId,
+        });
+        sendJson(res, r.status, r.body);
+        return;
       }
 
       if (req.method === "GET" && url.pathname === "/health") {
@@ -2488,6 +2566,12 @@ function createHttpHandler() {
             "GET /api/admin/services", "POST /api/admin/services/:service/models", "DELETE /api/admin/services/:service/models",
             "POST /mcp", "POST /api/chat/upload",
             "POST /v1/mission", "POST /api/mission",
+            "POST /api/connectors/:connector/call",
+            "GET /api/connectors/messenger/webhook", "POST /api/connectors/messenger/webhook",
+            "GET /api/connectors/whatsapp/webhook", "POST /api/connectors/whatsapp/webhook",
+            "GET /api/admin/connectors (admin only)", "POST /api/admin/connectors/:name/connect (admin only)",
+            "GET /api/admin/connectors/:name (admin only)", "DELETE /api/admin/connectors/:name/disconnect (admin only)",
+            "GET /api/admin/connectors/:name/events (admin only)",
             "POST /api/auth/verify", "POST /api/auth/session", "POST /api/auth/logout",
             "GET /api/admin/users", "POST /api/admin/users",
             "GET /api/rate-limit", "POST /api/rate-limit/reset", "GET /api/admin/rate-limits",
@@ -4615,6 +4699,17 @@ async function main() {
     }
   } else {
     bootLog("mcp", "ok", "none configured");
+  }
+  // Phase AV: restore the facebook-ads MCP child when the connector
+  // store says it is connected — the token comes from the DB, never
+  // from servers.json or .env. Fail-soft; the admin route reports
+  // the state and a connect/disconnect restarts the child.
+  try {
+    const tAv = Date.now();
+    const avNote = await connectors.bootConnect(state.db, externalMcp, APP_ROOT, (m) => bootLog("connectors", "WARN", m, 0));
+    bootLog("connectors", "ok", avNote, Date.now() - tAv);
+  } catch (e) {
+    bootLog("connectors", "FAIL", (e && e.message ? e.message : String(e)) + " — continuing without connectors", 0);
   }
 
   state.host = process.env.BIND_HOST || DEFAULTS.BIND_HOST;

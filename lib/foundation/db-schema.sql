@@ -117,3 +117,44 @@ CREATE TABLE IF NOT EXISTS service_models (
   updated_at INTEGER DEFAULT 0,
   PRIMARY KEY (service, provider, model)
 );
+
+-- Connector configs (Phase AV): one row per connector
+-- (facebook-ads, messenger, whatsapp). credentials holds
+-- {"fields": [...names...], "values": {field: "enc:v1:..."}} —
+-- every value encrypted with lib/secret-store.js (AES-256-GCM,
+-- same as provider keys); plaintext never lands in this table.
+-- api_base is a plain URL override (default: GRAPH_API_BASE from
+-- the env SSOT); it carries no userinfo, never a token.
+CREATE TABLE IF NOT EXISTS connector_configs (
+  name TEXT PRIMARY KEY,
+  credentials TEXT NOT NULL DEFAULT '{}',
+  api_base TEXT NOT NULL DEFAULT '',
+  connected INTEGER DEFAULT 0,
+  updated_at INTEGER DEFAULT 0
+);
+
+-- Connector events (Phase AV): inbound webhook events, stored
+-- verbatim-minimal (sender id, message id, text). No token, no
+-- signature, no raw Meta payload is ever stored here.
+CREATE TABLE IF NOT EXISTS connector_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  connector TEXT NOT NULL,
+  direction TEXT NOT NULL DEFAULT 'in',
+  event_type TEXT NOT NULL DEFAULT 'message',
+  from_id TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '{}',
+  received_at INTEGER DEFAULT 0
+);
+
+-- Connector audit log (Phase AV): every customer-endpoint call and
+-- every admin connect/disconnect, with outcome only — no params,
+-- no phone numbers, no message text, no secrets.
+CREATE TABLE IF NOT EXISTS connector_audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL DEFAULT '',
+  connector TEXT NOT NULL,
+  action TEXT NOT NULL,
+  ok INTEGER DEFAULT 0,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at INTEGER DEFAULT 0
+);

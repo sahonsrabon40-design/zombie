@@ -176,6 +176,37 @@ async function connectStdio(def) {
   return { success: true, tools: tools.length, server: def.name, transport: "stdio" };
 }
 
+// ─── Start one stdio server with caller-supplied env ──────────
+// Phase AV: the facebook-ads MCP child reads FB_ACCESS_TOKEN from
+// its process env. The token lives encrypted in the gateway DB
+// (admin-connected store); the gateway spawns the child with the
+// decrypted token in the child's env only — it is never written to
+// servers.json, a .env file, or a log line. The static folder config
+// cannot carry a DB-stored token, so this is the only bridge.
+async function connectStdioServer(name, script, env) {
+  const def = {
+    name: String(name || "").trim(),
+    transport: "stdio",
+    script: resolveScript(script),
+    env: env && typeof env === "object" ? env : {},
+    autoConnect: true,
+  };
+  if (!def.name || !def.script) return { ok: false, error: "bad-server-def" };
+  return connectStdio(def);
+}
+
+function stopStdioServer(name) {
+  const entry = stdioServers.get(String(name || ""));
+  if (!entry) return { ok: false, error: "not-running" };
+  try {
+    if (entry.client) entry.client.kill();
+  } catch (_) {
+    // Already gone.
+  }
+  stdioServers.delete(String(name || ""));
+  return { ok: true, name: String(name || "") };
+}
+
 // ─── Connect all servers ────────────────────────────────────
 async function loadAll() {
   if (!manager) manager = new MCPClientManager(console.log);
@@ -519,6 +550,10 @@ module.exports = {
   isLiteralIp,
   addRemoteServer,
   removeRemoteServer,
+  // Phase AV: start/stop one stdio child with caller env (the
+  // facebook-ads token comes from the admin-connected store).
+  connectStdioServer,
+  stopStdioServer,
   // Phase AP (D-10/D-27): the URL userinfo scrub, shared with api.js
   // (GET /api/admin/mcp-connections) and start.js (startup-config.json)
   // so there is one definition of "a URL without credentials".
