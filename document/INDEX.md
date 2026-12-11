@@ -24,7 +24,7 @@
   config → seed → models/agents/personas → start → health → TLS →
   MCP → terminal commands → full system verification. Every command
   is verified (where UNVERIFIED, the README says why).
-- `api.js` — thin entry (4,813 lines). `start.js` / `start.sh` —
+- `api.js` — thin entry (4,933 lines). `start.js` / `start.sh` —
   launcher.
 - `.env.example` — one setting per line. Never commit `.env`.
 - `identity.json` — system identity (ZombieCoder 3.2.1).
@@ -44,7 +44,7 @@
 | `public/` (3) | Static shells served at `GET /chat` and `GET /admin` (thin HTML, all features API-based) |
 | `scripts/` (28) | Install/verify/build scripts |
 | `skills/` (3) | Skill data + `skills.db` |
-| `tests/` (62) | Counted suite — 3,795 asserts, 0 fail, 68 files OK (+ 8 no-counter files: 5 provider/models + AR + AV + AW) |
+| `tests/` (63) | Counted suite — 3,862 asserts, 0 fail, 69 files OK (+ 9 no-counter files: 5 provider/models + AR + AV + AW + AX) |
 | `tools/` (42) | Live-boot checks, test runner, checkers |
 | `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
 | `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |

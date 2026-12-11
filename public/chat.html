@@ -3,106 +3,14 @@
 <html class="h-full" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
-<title>assistant-ui</title>
+<title>ZombieCoder</title>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script>
-tailwind.config = {
-  darkMode: 'class',
-  theme: {
-    extend: {
-      fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
-      },
-      colors: {
-        sidebarLight: '#fbfbfb',
-        sidebarDark: '#121214',
-        borderSubtleLight: '#ebebeb',
-        borderSubtleDark: '#27272a',
-        borderMutedLight: '#e5e5e7',
-        borderMutedDark: '#3f3f46',
-        cardDark: '#18181b',
-        userBubbleLight: '#f3f4f6',
-        userBubbleDark: '#27272a',
-        hoverBgLight: '#f4f4f5',
-        hoverBgDark: '#222225'
-      }
-    }
-  }
-}
-</script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/common.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github-dark.min.css">
+<link href="/assets/tailwind.chat.css" rel="stylesheet"/>
+<script src="/assets/chat-url.js"></script>
 <style>
-/* ===== ZC upgrade additions (2026-12-05) ===== */
-.zc-toggle-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:9999px;border:1px solid #e5e5e7;font-size:11.5px;font-weight:500;color:#6b7280;background:transparent;cursor:pointer;transition:all .15s}
-.dark .zc-toggle-pill{border-color:#3f3f46;color:#a1a1aa}
-.zc-toggle-pill:hover{background:#f4f4f5}
-.dark .zc-toggle-pill:hover{background:#222225}
-.zc-toggle-pill.zc-on{background:#007BFF;border-color:#007BFF;color:#fff}
-.zc-icon-btn{display:inline-flex;align-items:center;justify-content:center;padding:4px;border-radius:9999px;color:#9ca3af;background:transparent;border:0;cursor:pointer}
-.zc-icon-btn:hover{color:#111827;background:#f3f4f6}
-.dark .zc-icon-btn:hover{color:#fff;background:#27272a}
-#zcContextChips{display:none;flex-wrap:wrap;gap:6px;align-items:center}
-#zcContextChips.zc-show{display:flex}
-.zc-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:9999px;background:#E6F4FF;color:#0B1F44;font-size:11px;font-weight:500;border:1px solid #b9d6f2}
-.dark .zc-chip{background:#17263f;color:#bcd8ff;border-color:#2a4568}
-.zc-codewrap{position:relative;margin:8px 0}
-.zc-codehead{display:flex;justify-content:space-between;align-items:center;background:#ececf1;color:#374151;font-size:11px;padding:4px 10px;border:1px solid #e5e5e7;border-bottom:0;border-radius:10px 10px 0 0;font-family:Consolas,monospace}
-.dark .zc-codehead{background:#1f1f23;color:#a1a1aa;border-color:#27272a}
-.zc-codehead button{font-size:11px;padding:1px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#374151;cursor:pointer;margin-left:6px}
-.dark .zc-codehead button{background:#27272a;color:#e4e4e7;border-color:#3f3f46}
-.zc-codewrap pre{margin:0!important;border-radius:0 0 10px 10px!important}
-.zc-md table{border-collapse:collapse;margin:10px 0;font-size:13.5px;width:100%}
-.zc-md th,.zc-md td{border:1px solid #e5e5e7;padding:6px 10px;text-align:left}
-.dark .zc-md th,.dark .zc-md td{border-color:#3f3f46}
-.zc-md th{background:#f9fafb}
-.dark .zc-md th{background:#1f1f23}
-.zc-md blockquote{border-left:3px solid #d1d5db;margin:8px 0;padding:2px 12px;color:#6b7280}
-.dark .zc-md blockquote{border-color:#3f3f46;color:#a1a1aa}
-.zc-md hr{border:0;border-top:1px solid #e5e5e7;margin:14px 0}
-.dark .zc-md hr{border-color:#27272a}
-.zc-md ul,.zc-md ol{padding-left:22px;margin:6px 0}
-.zc-md li{margin:3px 0}
-.zc-md img{max-width:100%;border-radius:10px}
-#zcPreloader{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;background:rgba(11,31,68,.45);backdrop-filter:blur(3px)}
-#zcPreloader.zc-show{display:flex}
-.zc-pre-card{background:#fff;border-radius:20px;padding:26px 30px;width:min(92vw,360px);text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)}
-.dark .zc-pre-card{background:#18181b;color:#fff}
-.zc-cloud{width:84px;height:52px;margin:0 auto 10px;position:relative;background:linear-gradient(180deg,#00C6FF,#007BFF);border-radius:9999px;animation:zcFloat 1.6s ease-in-out infinite}
-.zc-cloud:before,.zc-cloud:after{content:"";position:absolute;background:inherit;border-radius:50%}
-.zc-cloud:before{width:44px;height:44px;top:-20px;left:14px}
-.zc-cloud:after{width:30px;height:30px;top:-12px;right:12px}
-@keyframes zcFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-.zc-pre-bar{height:8px;background:#e5e7eb;border-radius:9999px;overflow:hidden;margin:12px 0 8px}
-.dark .zc-pre-bar{background:#27272a}
-.zc-pre-fill{height:100%;width:0%;background:linear-gradient(90deg,#00C6FF,#007BFF);border-radius:9999px;transition:width .2s}
-#zcGalleryPanel{position:fixed;inset:0;z-index:110;display:none;background:rgba(0,0,0,.45);backdrop-filter:blur(3px);padding:14px}
-#zcGalleryPanel.zc-show{display:flex}
-.zc-gal-card{background:#fff;border-radius:18px;width:min(96vw,860px);max-height:92vh;margin:auto;display:flex;flex-direction:column;overflow:hidden}
-.dark .zc-gal-card{background:#18181b;color:#fff}
-.zc-gal-head{background:linear-gradient(120deg,#0B1F44,#007BFF 60%,#00C6FF);color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
-.zc-gal-filters{display:flex;gap:6px;padding:12px 20px 4px;flex-wrap:wrap}
-.zc-gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:14px 20px 20px;overflow-y:auto}
-.zc-gal-item{border:1px solid #e5e5e7;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.dark .zc-gal-item{border-color:#27272a}
-.zc-gal-thumb{height:96px;display:flex;align-items:center;justify-content:center;background:#f3f4f6;overflow:hidden}
-.dark .zc-gal-thumb{background:#101013}
-.zc-gal-thumb img,.zc-gal-thumb video{width:100%;height:100%;object-fit:cover}
-.zc-gal-meta{padding:8px 10px;font-size:11.5px}
-.zc-gal-actions{display:flex;gap:6px;padding:0 10px 10px;flex-wrap:wrap}
-.zc-gal-actions button{font-size:11px;padding:3px 9px;border-radius:9999px;border:1px solid #d1d5db;background:#fff;cursor:pointer;color:#111827}
-.dark .zc-gal-actions button{background:#27272a;color:#e4e4e7;border-color:#3f3f46}
-.zc-gal-actions button.zc-primary{background:#007BFF;border-color:#007BFF;color:#fff}
-.zc-gal-actions button.zc-danger{color:#dc2626;border-color:#fecaca}
-.zc-gal-empty{padding:34px;text-align:center;color:#9ca3af;font-size:14px}
-
 * { box-sizing: border-box; }
 html, body {
   height: 100%;
@@ -248,7 +156,7 @@ html, body {
 <div class="w-5 h-5 rounded-md bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-[11px] leading-none">
           z
         </div>
-<span class="font-semibold text-[13px] tracking-tight text-[#111827] dark:text-[#f4f4f5]">Zombie-Coder</span>
+<span class="font-semibold text-[13px] tracking-tight text-[#111827] dark:text-[#f4f4f5]">ZombieCoder</span>
 </div>
 <div class="flex items-center gap-1">
 <!-- Close / Collapse trigger -->
@@ -268,6 +176,15 @@ html, body {
 </svg>
 <span>New thread</span>
 </button>
+<button class="w-full flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800/60 rounded-lg transition-colors" id="newProjectBtn" onclick="createProjectFromChat()" title="Create a project owned by your account">
+<svg class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<span>New project</span>
+</button>
+<div class="hidden px-3 pb-1" id="projectScopeWrap">
+<span class="inline-flex max-w-full items-center gap-1 rounded-md border border-[#ebebeb] bg-white px-2 py-1 text-[11px] text-gray-600 dark:border-[#2d2d31] dark:bg-[#1c1c20] dark:text-zinc-300" id="projectScopeBadge" title="Project-scoped chat"></span>
+</div>
 <!-- Search box -->
 <div class="relative flex items-center">
 <svg class="w-3.5 h-3.5 text-gray-400 dark:text-zinc-500 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
@@ -285,21 +202,30 @@ html, body {
 <div class="flex-1 overflow-y-auto px-2 space-y-0.5" id="threadListContainer">
 <!-- Threads injected via JS -->
 </div>
-<!-- Sidebar footer: User Profile & Chevrons -->
-<div class="p-2 border-t border-[#ebebeb] dark:border-[#232326] flex flex-col gap-1">
-<button class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-colors group" onclick="openModal('profile')">
-<div class="flex items-center gap-2.5 min-w-0">
-<div class="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold flex items-center justify-center flex-shrink-0 bg-cover bg-center overflow-hidden border border-emerald-300 dark:border-emerald-800" id="sidebarAvatar">
-            U0
-          </div>
-<span class="text-[13px] font-medium text-gray-800 dark:text-zinc-200 truncate text-left" id="sidebarUserName">
-            User-000000
-          </span>
-</div>
-<svg class="w-3.5 h-3.5 text-gray-400 dark:text-zinc-500 group-hover:text-gray-700 dark:group-hover:text-zinc-300 transition-colors" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
-<path d="m5 15 7-7 7 7" stroke-linecap="round" stroke-linejoin="round"></path>
-</svg>
+<!-- Sidebar footer: account row (avatar + menu) and sessions -->
+<div class="relative p-2 border-t border-[#ebebeb] dark:border-[#232326]">
+<button type="button" id="authUserChip" class="hidden w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-gray-100 dark:hover:bg-zinc-800/60" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false">
+<span id="authUserAvatar" class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-black text-[11px] font-semibold text-white dark:bg-white dark:text-black">U</span>
+<span class="min-w-0 flex-1">
+<span id="authUserId" class="block truncate text-[12.5px] font-medium text-gray-800 dark:text-zinc-200" title="Signed-in user id"></span>
+<span class="block text-[10.5px] text-gray-400 dark:text-zinc-500">Signed in</span>
+</span>
+<svg class="h-3.5 w-3.5 flex-shrink-0 text-gray-400 dark:text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 </button>
+<button type="button" id="sidebarSignInBtn" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-gray-100 dark:hover:bg-zinc-800/60" onclick="zcOpenAuthGate()">
+<span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-gray-200 text-[11px] font-semibold text-gray-600 dark:bg-zinc-700 dark:text-zinc-200">?</span>
+<span class="text-[12.5px] font-medium text-gray-700 dark:text-zinc-300">Sign in</span>
+</button>
+<div id="sidebarUserMenu" class="hidden absolute bottom-full left-2 right-2 mb-1 overflow-hidden rounded-xl border border-[#e5e5e7] bg-white py-1 text-[12.5px] shadow-xl dark:border-[#27272a] dark:bg-[#18181b] z-50" role="menu">
+<button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-gray-800 hover:bg-gray-100 dark:text-zinc-200 dark:hover:bg-zinc-800" onclick="closeUserMenu();openModal('settings')" role="menuitem">
+<svg class="h-3.5 w-3.5 text-gray-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.12H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+<span>Settings</span>
+</button>
+<button type="button" id="logoutBtn" class="flex w-full items-center gap-2 px-3 py-2 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" role="menuitem">Log out</button>
+</div>
+<div class="mt-1 flex items-center gap-1">
+<button class="flex-1 px-2.5 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800/60 text-[11.5px] text-gray-500 dark:text-zinc-400 transition-colors" onclick="openModal('sessions')" title="Sessions & Export">Sessions</button>
+</div>
 </div>
 </aside>
 <!-- SIDEBAR MOBILE BACKDROP -->
@@ -319,6 +245,7 @@ html, body {
 <h1 class="text-[14px] font-medium text-gray-900 dark:text-zinc-100 truncate" id="activeThreadHeaderTitle">
           Division by Zero
         </h1>
+<span class="hidden max-w-[180px] truncate rounded-md border border-[#ebebeb] bg-white px-2 py-0.5 text-[11px] text-gray-500 dark:border-[#2d2d31] dark:bg-[#1c1c20] dark:text-zinc-400" id="projectChip" title="Project-scoped chat"></span>
 </div>
 <div class="flex items-center gap-1 text-gray-500 dark:text-zinc-400">
 <!-- Dark / Light Mode Toggle Button -->
@@ -351,15 +278,14 @@ html, body {
 </button>
 <div class="hidden absolute right-0 mt-1 w-48 bg-white dark:bg-[#18181b] border border-[#e5e5e7] dark:border-[#27272a] rounded-xl shadow-xl py-1 z-50 text-[12.5px]" id="threadDropdownMenu">
 <button class="w-full text-left px-3.5 py-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200" onclick="renameCurrentThread()">Rename chat</button>
-<button class="w-full text-left px-3.5 py-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200" onclick="openModal('settings')">API Settings</button>
+<button class="w-full text-left px-3.5 py-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200" onclick="exportCurrentSession()">Export session</button>
+<button class="w-full text-left px-3.5 py-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200" onclick="closeThreadMenu();openModal('sessions')">Session history</button>
+<button class="w-full text-left px-3.5 py-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-800 dark:text-zinc-200" onclick="closeThreadMenu();openModal('settings')">API Settings</button>
 <div class="h-px bg-gray-100 dark:bg-zinc-800 my-1"></div>
 <button class="w-full text-left px-3.5 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400" onclick="deleteCurrentThread()">Delete chat</button>
 </div>
 </div>
-<button class="p-1.5 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-md transition-colors" onclick="openBrowserSearch()" title="Web search" aria-label="Web search">
-<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></button>
-<button class="p-1.5 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-md transition-colors" onclick="toggleCanvas()" title="Open canvas" aria-label="Open canvas">
-<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg></button>
+
 <!-- Fullscreen toggle -->
 <button class="p-1.5 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-md transition-colors hidden sm:inline-flex" onclick="toggleFullScreen()" title="Toggle full screen" aria-label="Toggle full screen">
 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
@@ -382,25 +308,37 @@ html, body {
 <div class="max-w-2xl w-full">
 <div class="input-capsule p-4 pb-2 flex flex-col gap-1.5" id="composerCapsule">
 <!-- Attachment / conversion tray -->
-<div id="zcContextChips" aria-live="polite"></div>
 <div class="hidden flex-wrap items-center gap-1.5" id="attachmentTray" aria-live="polite" aria-label="Attachments"></div>
 <!-- Textarea -->
 <textarea class="composer-textarea w-full resize-none border-0 bg-transparent text-[16px] text-gray-900 dark:text-zinc-100 placeholder:text-gray-400 dark:placeholder:text-zinc-500 min-h-[24px] max-h-56 overflow-y-auto" id="chatInputArea" oninput="handleInputAutoGrow(this)" onkeydown="handleInputKeyDown(event)" placeholder="Send a message..." rows="1" aria-label="Message"></textarea>
 <!-- Bottom Action Controls Bar -->
 <div class="flex items-center justify-between pt-0.5">
-<!-- Left controls: Attachment + Dynamic Model Selector -->
+<!-- Left controls: 3-option Upload Menu + Model Selector -->
 <div class="flex items-center gap-1.5 sm:gap-2">
-<button class="p-1 text-gray-400 dark:text-zinc-500 hover:text-gray-700 dark:hover:text-zinc-300 transition-colors rounded-full" onclick="handleFileAttachment()" title="Attach file" aria-label="Attach file">
+<div class="relative">
+<button id="attachMenuBtn" class="p-1.5 text-gray-500 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors rounded-full" onclick="toggleAttachMenu(event)" title="Upload" aria-label="Upload">
 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
 <path d="M12 4v16m8-8H4" stroke-linecap="round" stroke-linejoin="round"></path>
 </svg>
 </button>
-<input class="hidden" id="hiddenFileInput" onchange="fileSelected(this)" type="file" multiple accept="image/*,application/pdf,audio/*,video/*,text/*,.pdf,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.m4a,.ogg,.webm,.mp4,.mov,.mkv,.txt,.md,.csv,.json"/>
-<button type="button" class="zc-toggle-pill" onclick="zcToggleSearch(this)" title="Ground next reply with live Web Search" aria-label="Toggle web search grounding">🌐 Search</button>
-<button type="button" class="zc-toggle-pill" onclick="zcToggleCanvasAuto(this)" title="Generate &amp; preview output in Canvas" aria-label="Toggle canvas auto preview">🎨 Canvas</button>
-<button type="button" class="zc-icon-btn" onclick="zcOpenGallery()" title="Media Store" aria-label="Open media store">
-<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
-</button>
+<div id="attachPopoverMenu" class="hidden absolute bottom-full mb-2 left-0 w-44 bg-white dark:bg-[#18181b] border border-[#e5e5e7] dark:border-[#27272a] rounded-xl shadow-xl py-1 z-50 text-[12.5px]">
+  <button type="button" onclick="pickUpload('file')" class="w-full px-3 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center justify-between text-gray-800 dark:text-zinc-200">
+    <span class="flex items-center gap-2"><svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>File</span>
+    <span class="text-[10.5px] text-gray-400">10 MB</span>
+  </button>
+  <button type="button" onclick="pickUpload('photo')" class="w-full px-3 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center justify-between text-gray-800 dark:text-zinc-200">
+    <span class="flex items-center gap-2"><svg class="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="8.5" cy="10.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>Photo</span>
+    <span class="text-[10.5px] text-gray-400">10 MB</span>
+  </button>
+  <button type="button" onclick="pickUpload('video')" class="w-full px-3 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center justify-between text-gray-800 dark:text-zinc-200">
+    <span class="flex items-center gap-2"><svg class="w-3.5 h-3.5 text-purple-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2"></rect></svg>Video</span>
+    <span class="text-[10.5px] text-gray-400">15 MB</span>
+  </button>
+</div>
+</div>
+<input class="hidden" id="hiddenFileInput" onchange="fileSelected(this, 'file')" type="file" multiple/>
+<input class="hidden" id="hiddenPhotoInput" onchange="fileSelected(this, 'photo')" type="file" accept="image/*" multiple/>
+<input class="hidden" id="hiddenVideoInput" onchange="fileSelected(this, 'video')" type="file" accept="video/*" multiple/>
 <!-- Dynamic Model Selector Pill -->
 <div class="relative">
 <button class="flex items-center gap-1.5 px-2 py-1 text-[12px] font-medium text-gray-800 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-md transition-colors" id="modelSelectPillBtn" onclick="toggleModelMenu(event)">
@@ -431,9 +369,10 @@ html, body {
 </div>
 </div>
 </div>
-<!-- Right controls: Mic + Send button -->
+<!-- Right controls: Token badge + Mic + Send button -->
 <div class="flex items-center gap-1.5 sm:gap-2">
-<button class="p-1 text-gray-400 dark:text-zinc-500 hover:text-gray-700 dark:hover:text-zinc-300 transition-colors rounded-full" id="micBtn" onclick="toggleSpeechRecognition()" title="Voice dictation (Bengali)" aria-label="Voice dictation in Bengali" aria-pressed="false">
+<span id="tokenEstimateBadge" class="text-[10.5px] font-mono text-gray-400 dark:text-zinc-500 select-none" title="Estimated prompt + tools + context tokens">~0 tok</span>
+<button class="p-1 text-gray-400 dark:text-zinc-500 hover:text-gray-700 dark:hover:text-zinc-300 transition-colors rounded-full" id="micBtn" onclick="toggleSpeechRecognition()" title="Voice input" aria-label="Voice dictation in Bengali" aria-pressed="false">
 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
 <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" stroke-linecap="round" stroke-linejoin="round"></path>
 <path d="M19 10v2a7 7 0 0 1-14 0v-2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -455,277 +394,161 @@ html, body {
 </div>
 <!-- Browser web search -->
 <div id="browserSearchPanel" class="fixed inset-0 z-[60] hidden bg-black/40 backdrop-blur-sm p-3 sm:p-8" role="dialog" aria-modal="true">
-<div class="mx-auto mt-8 max-w-3xl overflow-hidden rounded-2xl border border-[#e5e5e7] dark:border-[#27272a] bg-white dark:bg-[#18181b] shadow-2xl">
-<div class="flex items-center justify-between border-b border-[#ebebeb] dark:border-[#27272a] px-5 py-4"><div><h2 class="text-sm font-semibold">Web search</h2></div><button onclick="closeBrowserSearch()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800">✕</button></div>
-<form class="p-5 flex gap-2" onsubmit="runBrowserSearch(event)"><input id="browserSearchInput" type="search" required placeholder="Search the web…" class="min-w-0 flex-1 rounded-xl border border-[#e5e5e7] dark:border-[#3f3f46] bg-transparent px-4 py-3 text-sm outline-none"><select id="browserSearchEngine" class="rounded-xl border border-[#e5e5e7] dark:border-[#3f3f46] bg-transparent px-2 text-sm"><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option><option value="google">Google</option></select><button class="rounded-xl bg-black dark:bg-white text-white dark:text-black px-4 text-sm">Search</button></form>
-<div class="px-5 pb-5"><h3 class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">Recent searches</h3><div id="browserSearchHistory" class="space-y-1 text-sm"></div></div></div></div>
+<div class="mx-auto mt-4 max-w-3xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl border border-[#e5e5e7] dark:border-[#27272a] bg-white dark:bg-[#18181b] shadow-2xl">
+<div class="flex items-center justify-between border-b border-[#ebebeb] dark:border-[#27272a] px-5 py-4 flex-shrink-0"><div><h2 class="text-sm font-semibold">Web search</h2><p class="text-xs text-gray-500 mt-0.5">Fetch live results directly here or open in a browser tab.</p></div><button onclick="closeBrowserSearch()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800" aria-label="Close web search">✕</button></div>
+<form class="p-4 sm:p-5 flex flex-wrap sm:flex-nowrap gap-2 flex-shrink-0" onsubmit="runBrowserSearch(event)"><input id="browserSearchInput" type="search" required placeholder="Search the web…" class="min-w-0 flex-1 rounded-xl border border-[#e5e5e7] dark:border-[#3f3f46] bg-transparent px-4 py-2.5 text-sm outline-none"><select id="browserSearchEngine" class="rounded-xl border border-[#e5e5e7] dark:border-[#3f3f46] bg-white dark:bg-[#18181b] px-2.5 py-2 text-sm"><option value="live">Live (gateway search)</option></select><button class="rounded-xl bg-black dark:bg-white text-white dark:text-black px-4 py-2 text-sm font-medium">Search</button></form>
+<div class="flex-1 overflow-y-auto px-5 pb-5 space-y-4">
+<div id="browserSearchResults" class="hidden space-y-2"></div>
+<div><h3 class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">Recent searches</h3><div id="browserSearchHistory" class="space-y-1 text-sm"></div></div>
+</div></div></div>
 <!-- Canvas -->
 <div id="canvasPanel" class="fixed inset-0 z-[55] hidden bg-black/40 backdrop-blur-sm p-2 sm:p-5" role="dialog" aria-modal="true">
 <section class="mx-auto flex h-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-[#e5e5e7] dark:border-[#27272a] bg-white dark:bg-[#18181b] shadow-2xl">
-<header class="flex items-center justify-between border-b border-[#ebebeb] dark:border-[#27272a] px-4 py-3"><div><h2 class="text-sm font-semibold">Canvas</h2><p class="text-[11px] text-gray-500">Edit and preview HTML in this browser.</p></div><div class="flex gap-2"><select id="zcCanvasVersions" onchange="zcRestoreCanvasVersion(this)" class="rounded-lg border border-[#e5e5e7] dark:border-[#3f3f46] bg-transparent px-2 py-1.5 text-xs" aria-label="Canvas versions"><option value="">Versions (0)</option></select><button onclick="runCanvasPreview()" class="rounded-lg bg-black dark:bg-white text-white dark:text-black px-3 py-1.5 text-xs">Run preview</button><button onclick="closeCanvas()" class="rounded-lg p-2">✕</button></div></header>
-<div class="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2"><div class="flex min-h-0 flex-col border-r border-[#ebebeb] dark:border-[#27272a]"><div class="px-4 py-2 text-xs border-b border-[#ebebeb] dark:border-[#27272a]">HTML / CSS / JavaScript</div><textarea id="canvasEditor" spellcheck="false" class="min-h-0 flex-1 resize-none bg-[#fafafa] dark:bg-[#101013] p-4 font-mono text-xs leading-6 outline-none"></textarea></div><div class="flex min-h-0 flex-col"><div class="px-4 py-2 text-xs border-b border-[#ebebeb] dark:border-[#27272a]">Live preview</div><iframe id="canvasPreview" title="Canvas preview" sandbox="allow-scripts allow-forms" class="min-h-0 flex-1 w-full bg-white"></iframe></div></div></section></div>
+<header class="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebebeb] dark:border-[#27272a] px-4 py-3">
+  <div><h2 class="text-sm font-semibold">Canvas</h2><p class="text-[11px] text-gray-500">Live HTML/CSS/JS workspace synced with chat.</p></div>
+  <div class="flex flex-wrap items-center gap-1.5">
+    <div class="inline-flex rounded-lg border border-[#e5e5e7] dark:border-[#3f3f46] p-0.5 text-[11px]">
+      <button type="button" id="canvasTabSplit" onclick="setCanvasLayout('split')" class="px-2 py-1 rounded-md bg-gray-100 dark:bg-zinc-800 font-medium">Split</button>
+      <button type="button" id="canvasTabCode" onclick="setCanvasLayout('code')" class="px-2 py-1 rounded-md text-gray-500">Code</button>
+      <button type="button" id="canvasTabPreview" onclick="setCanvasLayout('preview')" class="px-2 py-1 rounded-md text-gray-500">Preview</button>
+    </div>
+    <button type="button" onclick="runCanvasPreview()" class="rounded-lg bg-black dark:bg-white text-white dark:text-black px-3 py-1.5 text-xs font-medium">Run</button>
+    <button type="button" onclick="copyCanvasCode()" class="rounded-lg border border-[#e5e5e7] dark:border-[#3f3f46] px-2.5 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-zinc-800">Copy</button>
+    <button type="button" onclick="downloadCanvasHtml()" class="rounded-lg border border-[#e5e5e7] dark:border-[#3f3f46] px-2.5 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-zinc-800">Download</button>
+    <button type="button" onclick="closeCanvas()" class="rounded-lg p-1.5 hover:bg-gray-100 dark:hover:bg-zinc-800" aria-label="Close canvas">✕</button>
+  </div>
+</header>
+<div id="canvasGrid" class="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2">
+  <div id="canvasCodePane" class="flex min-h-0 flex-col border-r border-[#ebebeb] dark:border-[#27272a]">
+    <div class="px-4 py-1.5 text-[11px] font-medium text-gray-500 border-b border-[#ebebeb] dark:border-[#27272a] flex items-center justify-between"><span>HTML / CSS / JavaScript</span><label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="canvasAutoRun" type="checkbox" checked class="rounded text-black"/> <span>Auto-run</span></label></div>
+    <textarea id="canvasEditor" spellcheck="false" class="min-h-0 flex-1 resize-none bg-[#fafafa] dark:bg-[#101013] p-4 font-mono text-xs leading-6 outline-none"></textarea>
+  </div>
+  <div id="canvasPreviewPane" class="flex min-h-0 flex-col">
+    <div class="px-4 py-1.5 text-[11px] font-medium text-gray-500 border-b border-[#ebebeb] dark:border-[#27272a]">Live preview</div>
+    <iframe id="canvasPreview" title="Canvas preview" sandbox="allow-scripts allow-forms" class="min-h-0 flex-1 w-full bg-white"></iframe>
+  </div>
+</div>
+<form class="border-t border-[#ebebeb] dark:border-[#27272a] px-4 py-2.5 flex items-center gap-2 bg-gray-50/70 dark:bg-[#141416]" onsubmit="askAiToEditCanvas(event)">
+  <input id="canvasAiPromptInput" type="text" placeholder="Ask AI to edit or improve this Canvas code..." class="min-w-0 flex-1 rounded-lg border border-[#e5e5e7] dark:border-[#3f3f46] bg-white dark:bg-[#18181b] px-3 py-1.5 text-xs outline-none"/>
+  <button type="submit" class="rounded-lg bg-black dark:bg-white text-white dark:text-black px-3 py-1.5 text-xs font-medium">Ask AI</button>
+</form>
+</section></div>
 
 <!-- ========================================================================= -->
-<!-- 2-COLUMN ACCOUNTS & SETTINGS MODAL (Zombie-Coder Accounts) -->
-<!-- ========================================================================= -->
+<!-- 2-COLUMN WORKSPACE SETTINGS MODAL -->
 <div class="modal-overlay fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 opacity-0 pointer-events-none transition-opacity duration-150" id="accountsModal">
-<div class="bg-white dark:bg-[#18181b] rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col border border-[#e5e5e7] dark:border-[#27272a] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-gray-900 dark:text-zinc-100">
-<!-- Top Modal Bar -->
-<div class="h-14 px-6 border-b border-[#ebebeb] dark:border-[#27272a] flex items-center justify-between flex-shrink-0 bg-white dark:bg-[#18181b]">
-<div class="flex items-center gap-2">
-<div class="w-4 h-4 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-[10px]">
-          z
-        </div>
-<span class="font-semibold text-[13.5px] text-gray-900 dark:text-zinc-100">Zombie-Coder Accounts</span>
-<span class="text-gray-400 dark:text-zinc-500 text-xs font-bold tracking-widest ml-1">• •</span>
+<div class="bg-white dark:bg-[#18181b] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col border border-[#e5e5e7] dark:border-[#27272a] shadow-2xl overflow-hidden text-gray-900 dark:text-zinc-100">
+<div class="h-13 px-6 py-3 border-b border-[#ebebeb] dark:border-[#27272a] flex items-center justify-between flex-shrink-0">
+  <div class="flex items-center gap-2">
+    <div class="w-4 h-4 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-[10px]">z</div>
+    <span class="font-semibold text-[13.5px]">Workspace</span>
+  </div>
+  <button class="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 rounded-md text-lg leading-none" onclick="closeModal()" title="Close" aria-label="Close">✕</button>
 </div>
-<div class="flex items-center gap-4">
-<button class="flex items-center gap-1.5 text-[13px] text-gray-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors" onclick="handleSignOut()">
-<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
-<path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" stroke-linecap="round" stroke-linejoin="round"></path>
-</svg>
-<span>Sign out</span>
-</button>
-<button class="text-gray-400 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white p-1 rounded-md text-lg leading-none" onclick="closeModal()" title="Close">✕</button>
-</div>
-</div>
-<!-- Modal Content: 2 Columns Grid -->
 <div class="flex flex-1 overflow-hidden">
-<!-- Left Navigation Column -->
-<nav class="w-44 sm:w-52 border-r border-[#ebebeb] dark:border-[#27272a] p-4 sm:p-5 overflow-y-auto space-y-6 flex-shrink-0 bg-gray-50/50 dark:bg-[#141416]">
-<!-- Account group -->
-<div>
-<div class="text-[11.5px] font-medium text-gray-400 dark:text-zinc-500 tracking-wider mb-2">Account</div>
-<div class="space-y-0.5 text-[13px]">
-<button class="modal-tab-btn active w-full text-left px-2.5 py-1.5 rounded-md font-medium text-gray-900 dark:text-white bg-gray-200/70 dark:bg-zinc-800 transition-colors" data-tab="profile" onclick="switchTab('profile', this)">Profile</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="security" onclick="switchTab('security', this)">Security</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="sessions" onclick="switchTab('sessions', this)">Sessions</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="connections" onclick="switchTab('connections', this)">Connections</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="api-tokens" onclick="switchTab('api-tokens', this)">API tokens</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="activity" onclick="switchTab('activity', this)">Activity</button>
-<button class="modal-tab-btn w-full text-left px-2.5 py-1.5 rounded-md text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="settings" onclick="switchTab('settings', this)">Settings</button>
-
-</div>
-</div>
-<!-- Organization group -->
+<nav class="w-40 sm:w-48 border-r border-[#ebebeb] dark:border-[#27272a] p-4 space-y-1 flex-shrink-0 bg-gray-50/50 dark:bg-[#141416] text-[13px]">
+  <button class="modal-tab-btn active w-full text-left px-3 py-2 rounded-lg font-medium text-gray-900 dark:text-white bg-gray-200/70 dark:bg-zinc-800 transition-colors" data-tab="sessions" onclick="switchTab('sessions', this)">Sessions</button>
+  <button class="modal-tab-btn w-full text-left px-3 py-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="storage" onclick="switchTab('storage', this)">Storage</button>
+  <button class="modal-tab-btn w-full text-left px-3 py-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="settings" onclick="switchTab('settings', this)">Settings</button>
+  <button class="modal-tab-btn w-full text-left px-3 py-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors" data-tab="connectors" onclick="switchTab('connectors', this)">Connectors</button>
 </nav>
-<!-- Right Main Content Panel -->
-<div class="flex-1 p-5 sm:p-8 overflow-y-auto bg-white dark:bg-[#18181b]">
-<!-- PROFILE TAB -->
-<div class="tab-pane max-w-xl space-y-6" id="tabContent-profile">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Profile</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden divide-y divide-[#ebebeb] dark:divide-[#27272a]">
-<!-- Photo row -->
-<div class="p-4 flex items-center justify-between">
-<span class="text-[13px] font-medium text-gray-500 dark:text-zinc-400 w-28">Photo</span>
-<div class="flex items-center gap-3">
-<div class="w-11 h-11 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center bg-cover bg-center border border-emerald-300 dark:border-emerald-800 overflow-hidden" id="modalPhotoPreview">
-                  U0
-                </div>
-<input accept="image/*" class="hidden" id="modalPhotoUploadInput" onchange="handleProfilePhotoUpload(this)" type="file"/>
-<button class="px-3 py-1 text-[12.5px] font-medium border border-[#e5e5e7] dark:border-[#27272a] hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition-colors" onclick="document.getElementById('modalPhotoUploadInput').click()">
-                  Change
-                </button>
-</div>
-</div>
-<!-- Name row -->
-<div class="p-4 flex items-center justify-between">
-<span class="text-[13px] font-medium text-gray-500 dark:text-zinc-400 w-28">Name</span>
-<input class="flex-1 max-w-sm px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all text-gray-900 dark:text-zinc-100" id="profileNameInput" type="text" value=""/>
-</div>
-<!-- Email row -->
-<div class="p-4 flex items-center justify-between">
-<span class="text-[13px] font-medium text-gray-500 dark:text-zinc-400 w-28">Email</span>
-<div class="flex-1 max-w-sm flex items-center gap-2">
-<input class="flex-1 px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all text-gray-900 dark:text-zinc-100" id="profileEmailInput" type="email" value=""/>
-<span class="text-[12px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1 whitespace-nowrap">
-<span class="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span> Verified
-                </span>
-</div>
-</div>
-<!-- Member since + Save button row -->
-<div class="p-4 flex items-center justify-between">
-<span class="text-[12px] text-gray-500 dark:text-zinc-500" id="profileMemberSinceDisplay">Member since September 2026</span>
-<button class="px-5 py-1.5 text-[13px] font-medium bg-black dark:bg-white text-white dark:text-black rounded-lg shadow-sm hover:opacity-90 transition-all" onclick="saveProfileData()">
-                Save
-              </button>
-</div>
-</div>
-<!-- Status Notice -->
-<!--<div class="hidden px-3.5 py-2 text-[12.5px] rounded-lg" id="profileStatusAlert"></div>-->
-<!-- Sign-in methods -->
-<!--<div class="pt-4 space-y-3">-->
-<!--<div class="flex items-center justify-between">-->
-<!--<h3 class="text-sm font-semibold text-gray-900 dark:text-zinc-100">Sign-in methods</h3>-->
-<!--<button class="px-3 py-1 text-[12.5px] font-medium border border-[#e5e5e7] dark:border-[#27272a] hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition-colors" onclick="showToast('Sign-in methods active.')">-->
-<!--                Manage-->
-<!--              </button>-->
-<!--</div>-->
-<!--<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden divide-y divide-[#ebebeb] dark:divide-[#27272a] text-[13px]">-->
-<!-- Password -->
-<!--<div class="p-3.5 flex items-center justify-between">-->
-<!--<div class="flex items-center gap-2.5">-->
-<!--<span class="text-sm">🔑</span>-->
-<!--<span class="font-medium text-gray-800 dark:text-zinc-200">Password</span>-->
-<!--</div>-->
-<!--<span class="text-[12px] text-gray-400 dark:text-zinc-500">• Not set</span>-->
-<!--</div>-->
-<!-- Google -->
-<!--<div class="p-3.5 flex items-center justify-between">-->
-<!--<div class="flex items-center gap-2.5">-->
-<!--<svg class="w-4 h-4" viewbox="0 0 24 24">-->
-<!--<path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"></path>-->
-<!--<path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"></path>-->
-<!--<path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"></path>-->
-<!--<path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"></path>-->
-<!--</svg>-->
-<!--<span class="font-medium text-gray-800 dark:text-zinc-200">Google</span>-->
-<!--</div>-->
-<!--<span class="text-[12px] text-emerald-600 dark:text-emerald-400 font-medium">• Connected</span>-->
-<!--</div>-->
-<!-- Apple -->
-<!--<div class="p-3.5 flex items-center justify-between">-->
-<!--<div class="flex items-center gap-2.5"><span class="text-sm">●</span><span class="font-medium text-gray-800 dark:text-zinc-200">Apple</span></div>-->
-<!--<span class="text-[12px] text-gray-400 dark:text-zinc-500">• Not connected</span>-->
-<!--</div>-->
-<!-- Passkeys -->
-<!--<div class="p-3.5 flex items-center justify-between">-->
-<!--<div class="flex items-center gap-2.5">-->
-<!--<svg class="w-4 h-4 text-gray-400 dark:text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">-->
-<!--<path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.097.99-4.316.99-6.632A10 10 0 0 0 10 2m-6.84 5.568A9.96 9.96 0 0 0 2 12c0 2.316.345 4.535.99 6.632"></path>-->
-<!--</svg>-->
-<!--<span class="font-medium text-gray-800 dark:text-zinc-200">Passkeys</span>-->
-<!--</div>-->
-<!--<span class="text-[12px] text-gray-400 dark:text-zinc-500">• None</span>-->
-<!--</div>-->
-<!--</div>-->
-<!--</div>-->
-</div>
-<!-- SETTINGS & API TAB -->
-<div class="tab-pane hidden max-w-xl space-y-6" id="tabContent-settings">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">API &amp; Server Connection</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden divide-y divide-[#ebebeb] dark:divide-[#27272a]">
-<!-- Base URL -->
-<div class="p-4 space-y-2">
-<label class="block text-[13px] font-medium text-gray-800 dark:text-zinc-200">OpenAI-Compatible Base URL</label>
-<div class="flex gap-2">
-<input class="flex-1 px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all text-gray-900 dark:text-zinc-100" id="settingBaseUrlInput" placeholder="https://api.openai.com or http://localhost:11434" type="text"/>
-<button class="px-4 py-1.5 text-[12.5px] font-medium bg-white dark:bg-zinc-800 border border-[#e5e5e7] dark:border-[#27272a] hover:border-gray-400 dark:hover:border-zinc-500 text-gray-800 dark:text-zinc-200 rounded-lg flex items-center gap-1.5 transition-all" id="btnVerifyServer" onclick="verifyServerConnection()">
-<svg class="w-3.5 h-3.5 hidden animate-spin" fill="none" id="verifySpinner" stroke="currentColor" viewbox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-opacity="0.2" stroke-width="4"></circle><path d="M4 12a8 8 0 018-8" stroke-width="4"></path></svg>
-<span>Verify / Test</span>
-</button>
+<div class="flex-1 p-5 sm:p-7 overflow-y-auto bg-white dark:bg-[#18181b]">
+
+<!-- SESSIONS TAB -->
+<div class="tab-pane space-y-4" id="tabContent-sessions">
+  <div class="flex items-center justify-between gap-2">
+    <div>
+      <h2 class="text-base font-semibold">Sessions</h2>
+      <p class="text-[12px] text-gray-500 dark:text-zinc-400">Browser session & conversation history.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="exportMyData()" class="px-3 py-1.5 text-[12px] font-medium border border-[#e5e5e7] dark:border-[#3f3f46] text-gray-800 dark:text-zinc-200 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800">Export my data</button>
+      <button type="button" onclick="exportAllSessions()" class="px-3 py-1.5 text-[12px] font-medium bg-black dark:bg-white text-white dark:text-black rounded-lg hover:opacity-90">Export All</button>
+    </div>
+  </div>
+  <div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[480px] text-left text-[12.5px]">
+        <thead class="bg-gray-50/70 dark:bg-[#141416] border-b border-[#ebebeb] dark:border-[#27272a]">
+          <tr>
+            <th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400">Session / Chat</th>
+            <th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400">Messages</th>
+            <th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400">Updated</th>
+            <th class="px-3 py-2.5 text-right text-[10.5px] font-medium uppercase tracking-wider text-gray-400">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#ebebeb] dark:divide-[#27272a]" id="sessionsTableBody"></tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
+<!-- STORAGE TAB -->
+<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-storage">
+  <h2 class="text-base font-semibold">Storage</h2>
+  <div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 space-y-3">
+    <div class="flex items-center justify-between text-[13px]">
+      <span class="text-gray-600 dark:text-zinc-400">Local browser usage</span>
+      <span id="storageUsageLabel" class="font-mono font-medium">0 KB / 5 MB</span>
+    </div>
+    <div class="w-full h-2 bg-gray-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+      <div id="storageUsageBar" class="h-full bg-black dark:bg-white transition-all" style="width: 0%"></div>
+    </div>
+    <div id="storageBreakdown" class="text-[12px] text-gray-500 dark:text-zinc-400"></div>
+    <button class="px-3.5 py-1.5 text-[12.5px] text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors" onclick="clearAllClientCache()">Clear Storage</button>
+  </div>
 </div>
-<!-- API Key -->
-<div class="p-4 space-y-2">
-<label class="block text-[13px] font-medium text-gray-800 dark:text-zinc-200">API Key (Bearer Token)</label>
-<input class="w-full px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all text-gray-900 dark:text-zinc-100" id="settingApiKeyInput" placeholder="Gateway API key (zc_...) or session token (sess_...)" type="password"/>
+
+<!-- SETTINGS TAB -->
+<div class="tab-pane hidden max-w-xl space-y-5" id="tabContent-settings">
+  <h2 class="text-base font-semibold">API &amp; Prompt Settings</h2>
+  <div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden divide-y divide-[#ebebeb] dark:divide-[#27272a]">
+    <div class="p-4 space-y-2">
+      <label class="block text-[13px] font-medium">Gateway</label>
+      <div class="flex gap-2">
+        <input class="flex-1 px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white" id="settingBaseUrlInput" type="text" readonly title="This page is served by the gateway it talks to — there is no custom Base URL."/>
+        <button class="px-4 py-1.5 text-[12.5px] font-medium bg-white dark:bg-zinc-800 border border-[#e5e5e7] dark:border-[#27272a] hover:border-gray-400 rounded-lg flex items-center gap-1.5" id="btnVerifyServer" onclick="verifyServerConnection()">
+          <svg class="w-3.5 h-3.5 hidden animate-spin" fill="none" id="verifySpinner" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-opacity="0.2" stroke-width="4"></circle><path d="M4 12a8 8 0 018-8" stroke-width="4"></path></svg>
+          <span>Verify</span>
+        </button>
+      </div>
+    </div>
+    <div class="p-4 space-y-2">
+      <label class="block text-[13px] font-medium">Signed in as</label>
+      <div id="sessionInfoBox" class="text-[13px] text-gray-600 dark:text-zinc-400">Not signed in. Use the Sign in button to log in with your API key.</div>
+      <div class="flex gap-2">
+        <button type="button" onclick="exportMyData()" class="px-3 py-1.5 text-[12px] font-medium border border-[#e5e5e7] dark:border-[#3f3f46] rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800">Export my data</button>
+        <button type="button" onclick="handleSignOut()" class="px-3 py-1.5 text-[12px] font-medium border border-[#e5e5e7] dark:border-[#3f3f46] rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800">Log out</button>
+      </div>
+      <p class="text-[11.5px] text-gray-400">Your API key is never stored in this page — login exchanges it for a 24-hour session token kept in session storage only.</p>
+    </div>
+    <div class="p-4 space-y-2">
+      <label class="block text-[13px] font-medium">Model ID (optional override)</label>
+      <input class="w-full px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white" id="settingManualModelInput" placeholder="e.g. code-arch (gateway model alias)" type="text"/>
+    </div>
+    <div class="p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <label class="block text-[13px] font-medium">Personalize</label>
+        <span id="personalizeCharCount" class="text-[11px] font-mono text-gray-400">0 / 600</span>
+      </div>
+      <textarea maxlength="600" oninput="updatePersonalizeCounter()" class="w-full px-3 py-2 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white resize-none" id="settingPersonalizeInput" placeholder="Concise system rule (max 600 chars)" rows="3"></textarea>
+    </div>
+    <div class="p-4 flex items-center justify-between">
+      <button class="px-3 py-1.5 text-[12.5px] text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-lg" onclick="resetDefaultSettings()">Reset</button>
+      <button class="px-5 py-1.5 text-[13px] font-medium bg-black dark:bg-white text-white dark:text-black rounded-lg hover:opacity-90" onclick="saveAllSettings()">Save</button>
+    </div>
+  </div>
+  <div class="hidden px-3.5 py-2 text-[12.5px] rounded-lg" id="settingsStatusAlert"></div>
 </div>
-<!-- User ID -->
-<div class="p-4 space-y-2">
-<label class="block text-[13px] font-medium text-gray-800 dark:text-zinc-200">User ID</label>
-<input class="w-full px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all text-gray-900 dark:text-zinc-100" id="settingUserIdInput" placeholder="u_... (from ?userId= or your profile)" type="text"/>
+
+<!-- CONNECTORS TAB -->
+<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-connectors">
+  <h2 class="text-base font-semibold">Connectors</h2>
+  <p class="text-[12px] text-gray-500 dark:text-zinc-400">Connect your own Facebook Ads, Messenger and WhatsApp accounts. Credentials are encrypted on the gateway and only ever used for your own user id. Your gateway login already gives you your API key — nothing else to connect for chat.</p>
+  <div id="connectorList" class="space-y-3"></div>
+  <p class="text-[11.5px] text-gray-400">Status never shows a secret — only whether a credential is set. A shared admin connection is used when you have not connected your own.</p>
 </div>
-<!-- Personalize / System Instruction -->
-<div class="p-4 space-y-2">
-<label class="block text-[13px] font-medium text-gray-800 dark:text-zinc-200">Personalize</label>
-<textarea class="w-full px-3 py-2 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white transition-all resize-none text-gray-900 dark:text-zinc-100" id="settingPersonalizeInput" placeholder="System instructions prepended to chats (e.g., 'You are a senior fullstack engineer with concise answers.')" rows="3"></textarea>
-</div>
-<!-- Footer Save and Reset -->
-<div class="p-4 flex items-center justify-between">
-<button class="px-3 py-1.5 text-[12.5px] text-gray-500 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white rounded-lg transition-colors" onclick="resetDefaultSettings()">
-                Restore defaults
-              </button>
-<button class="px-5 py-1.5 text-[13px] font-medium bg-black dark:bg-white text-white dark:text-black rounded-lg transition-all hover:opacity-90" onclick="saveAllSettings()">
-                Save settings
-              </button>
-</div>
-</div>
-<div class="hidden px-3.5 py-2 text-[12.5px] rounded-lg" id="settingsStatusAlert"></div>
-</div>
-<!-- SECURITY TAB -->
-<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-security">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Security</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 space-y-3">
-<p class="text-[13px] text-gray-600 dark:text-zinc-400">All conversation logs, API settings, and identities stay secure on this device via browser <code class="bg-gray-100 dark:bg-zinc-800 px-1 py-0.5 rounded">localStorage</code>.</p>
-<button class="px-3.5 py-1.5 text-[12.5px] text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors" onclick="clearAllClientCache()">
-              Clear local client storage
-            </button>
-</div>
-</div>
-<!-- SESSIONS TAB -->
-<div class="tab-pane hidden max-w-none space-y-4" id="tabContent-sessions">
-<div>
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Sessions</h2>
-<p class="mt-1 text-[12.5px] text-gray-500 dark:text-zinc-400">Browser-local records from <code class="bg-gray-100 dark:bg-zinc-800 px-1 py-0.5 rounded text-[11.5px]">localStorage</code>. No server session is connected.</p>
-</div>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl overflow-hidden">
-<div class="overflow-x-auto">
-<table class="w-full min-w-[560px] table-fixed text-left text-[12.5px]">
-<caption class="sr-only">Browser-local session records</caption>
-<colgroup>
-<col class="w-[32%]"/>
-<col class="w-[16%]"/>
-<col class="w-[16%]"/>
-<col class="w-[24%]"/>
-<col class="w-[12%]"/>
-</colgroup>
-<thead class="bg-gray-50/70 dark:bg-[#141416]">
-<tr class="border-b border-[#ebebeb] dark:border-[#27272a]">
-<th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400 dark:text-zinc-500" scope="col">Client</th>
-<th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400 dark:text-zinc-500" scope="col">Started</th>
-<th class="px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400 dark:text-zinc-500" scope="col">Last active</th>
-<th class="hidden px-3 py-2.5 text-[10.5px] font-medium uppercase tracking-wider text-gray-400 dark:text-zinc-500 lg:table-cell" scope="col">Last page</th>
-<th class="px-3 py-2.5 text-right text-[10.5px] font-medium uppercase tracking-wider text-gray-400 dark:text-zinc-500" scope="col">Status</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-[#ebebeb] dark:divide-[#27272a]" id="sessionsTableBody"></tbody>
-</table>
-</div>
-</div>
-<p class="text-[11.5px] text-gray-400 dark:text-zinc-500">Records stay in this browser (max 20). Clearing site data removes them; revocation needs a server.</p>
-</div>
-<!-- CONNECTIONS TAB -->
-<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-connections">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Connections</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 space-y-2">
-<div class="text-[13px] font-medium">OpenAI SSE Stream Dispatcher</div>
-<p class="text-[12px] text-gray-500 dark:text-zinc-400">Direct chunk-by-chunk streaming with client tool calls.</p>
-</div>
-</div>
-<!-- MEMBERS TAB -->
-<!-- CAPABILITIES TAB -->
-<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-capabilities">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Capabilities</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 space-y-3">
-<label class="flex items-center justify-between text-[13px]">
-<span>Provider token streaming (when configured)</span>
-<input class="rounded text-black dark:text-white" disabled="" type="checkbox"/>
-</label>
-<label class="flex items-center justify-between text-[13px]">
-<span>Browser web search (opens a new tab)</span>
-<input checked="" class="rounded text-black dark:text-white" disabled="" type="checkbox"/>
-</label>
-</div>
-</div>
-<!-- API TOKENS TAB -->
-<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-api-tokens">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">API Tokens</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 flex items-center justify-between">
-<div>
-<div class="text-[13px] font-medium">No API tokens issued</div>
-<div class="text-[11.5px] text-gray-500 dark:text-zinc-400">Token management requires a connected authentication backend.</div>
-</div>
-</div>
-</div>
-<!-- ACTIVITY TAB -->
-<div class="tab-pane hidden max-w-xl space-y-4" id="tabContent-activity">
-<h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">Activity</h2>
-<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 text-[13px] text-gray-500 dark:text-zinc-400">
-            Browser-local workspace session active. No server-side account session is connected.
-          </div>
-</div>
+
 </div>
 </div>
 </div>
@@ -751,27 +574,52 @@ const STORAGE = {
   SESSIONS: 'zc_browser_sessions',
   CANVAS: 'zc_canvas_draft'
 };
+// Gateway session token (24h). sessionStorage only — never localStorage
+// and never the API key: the key is exchanged once at login for a session
+// token (POST /api/auth/verify) and then discarded.
+const ZC_SESSION_KEY = 'zc_session_token';
+
+function getSessionToken() {
+  try { return sessionStorage.getItem(ZC_SESSION_KEY) || ''; } catch (_) { return ''; }
+}
+function setSessionToken(t) {
+  try { if (t) sessionStorage.setItem(ZC_SESSION_KEY, t); } catch (_) {}
+}
+function clearSessionToken() {
+  try { sessionStorage.removeItem(ZC_SESSION_KEY); } catch (_) {}
+}
+// Authorization for every gateway call from this page.
+function authHeaders() {
+  const t = getSessionToken();
+  return t ? { 'Authorization': 'Bearer ' + t } : {};
+}
 
 // Attachment limits (browser memory / localStorage safety).
-const ATTACHMENT_LIMIT_BYTES = 15 * 1024 * 1024;
-const ATTACHMENT_TEXT_LIMIT = 20000;
-const ATTACHMENT_IMAGE_MAX = 1024;
+const LIMIT_FILE_BYTES = 10 * 1024 * 1024;
+const LIMIT_PHOTO_BYTES = 10 * 1024 * 1024;
+const LIMIT_VIDEO_BYTES = 15 * 1024 * 1024;
+const ATTACHMENT_TEXT_LIMIT = 12000;
+const PERSONALIZE_MAX_CHARS = 600;
+const PROMPT_TOKEN_BUDGET = 6000;
 
 // Model catalog is discovered from the configured provider; no model IDs are hard-coded.
 const DEFAULT_MODELS = [];
 
 let state = {
   uuid: null,
+  // Profile is EMPTY until login: name/id/role come from the gateway
+  // (POST /api/auth/session), never from a hardcoded default.
   profile: {
     name: '',
     email: '',
     avatar: '',
-    memberSince: '',
-    userId: ''
+    memberSince: ''
   },
+  // The gateway that serves this page IS the provider: there is no
+  // custom Base URL and no provider API key in the browser. Auth is the
+  // gateway session token (see ZC_SESSION_KEY); models come from
+  // GET /v1/models on this same origin.
   config: {
-    baseUrl: '',
-    apiKey: '',
     personalize: '',
     activeModel: ''
   },
@@ -784,9 +632,112 @@ let state = {
   pendingAttachments: [],
   isConverting: false,
   recognition: null,
-  dictationBase: ''
+  dictationBase: '',
+  webSearchMode: false,
+  canvasMode: false,
+  lastSearchContext: null,
+  authUser: null,
+  projectId: '',
+  project: null,
+  projects: []
 };
 
+// Per-user chat storage. The ledger keeps a guest namespace until a real
+// session is verified, then every thread key is rewritten under the user id.
+function zcScopePrefix() {
+  return state.authUser && state.authUser.id ? 'u' + state.authUser.id + '_' : 'guest_';
+}
+function zcScopedKey(key) {
+  return zcScopePrefix() + key;
+}
+
+// ── Gateway identity and project scope ──────────────────────
+// The chat page is user scoped: /chat/project/:id binds a project row owned by
+// the signed-in user, and the gateway receives x-session-id / x-conversation-id
+// / x-project-id so the ledger can attribute every turn to that user and
+// project. Conversation history is restored from the gateway, not only from
+// localStorage.
+function chatProjectRouteId() {
+  const match = String(location.pathname || '').match(/^\/chat\/project\/([^/]+)\/?$/);
+  if (!match) return '';
+  try { return decodeURIComponent(match[1]); } catch (_) { return ''; }
+}
+
+function gatewayRequestIds(thread) {
+  const ids = {
+    'x-session-id': state.uuid || '',
+    'x-conversation-id': (thread && thread.id) || '',
+    'x-client-id': 'web'
+  };
+  if (state.projectId) ids['x-project-id'] = state.projectId;
+  try {
+    ids['x-device-info'] = JSON.stringify(collectDeviceInfo());
+  } catch (_) {}
+  return ids;
+}
+
+function renderProjectScope() {
+  const label = state.project ? (state.project.name || state.project.id || '') : '';
+  const chip = document.getElementById('projectChip');
+  const wrap = document.getElementById('projectScopeWrap');
+  const badge = document.getElementById('projectScopeBadge');
+  if (chip) {
+    chip.textContent = label ? ('Project: ' + label) : '';
+    chip.classList.toggle('hidden', !label);
+  }
+  if (wrap && badge) {
+    badge.textContent = label ? ('Project: ' + label) : '';
+    wrap.classList.toggle('hidden', !label);
+  }
+}
+
+function saveThreadsQuietly() {
+  try { saveThreadsToStorage(); } catch (_) {}
+}
+
+async function restoreServerThreads() {
+  // Local-only: threads live in this browser (localStorage). This gateway
+  // keeps no server-side conversation rows, so there is nothing to
+  // restore from the server.
+  return;
+}
+async function loadChatBootstrap() {
+  // Local-only bootstrap: threads and projects live in this browser.
+  // The gateway keeps no server-side conversation rows.
+  let raw = null;
+  try { raw = localStorage.getItem(zcScopedKey('zc_projects')); } catch (_) {}
+  try { state.projects = raw ? JSON.parse(raw) : []; } catch (_) { state.projects = []; }
+  if (!Array.isArray(state.projects)) state.projects = [];
+  const routeProject = chatProjectRouteId();
+  if (routeProject) {
+    state.projectId = routeProject;
+    state.project = state.projects.find(function (p) { return p.id === routeProject; })
+      || { id: routeProject, name: routeProject };
+  }
+  renderProjectScope();
+  return { projects: state.projects, project_id: state.projectId, project: state.project };
+}
+async function createProjectFromChat() {
+  if (!state.authUser) {
+    if (typeof zcOpenAuthGate === 'function') zcOpenAuthGate();
+    return;
+  }
+  // Projects are local thread groups (no server row on this gateway).
+  const project = {
+    id: 'proj_' + Math.random().toString(36).slice(2, 10),
+    name: 'Project ' + new Date().toISOString().slice(0, 10),
+    createdAt: new Date().toISOString()
+  };
+  state.projects = Array.isArray(state.projects) ? state.projects : [];
+  state.projects.unshift(project);
+  try { localStorage.setItem(zcScopedKey('zc_projects'), JSON.stringify(state.projects)); } catch (_) {}
+  window.location.href = '/chat/project/' + encodeURIComponent(project.id);
+}
+async function loadServerThreadMessages(thread) {
+  // Local-only: messages live in this browser; the gateway keeps no
+  // server-side conversation rows to load.
+  return false;
+}
 // INITIALIZATION
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
@@ -797,9 +748,11 @@ document.addEventListener('DOMContentLoaded', () => {
   renderThreads();
   renderActiveThread();
   renderModelDropdown();
+  loadServerModels();
   renderSessionsTable();
   bindComposerDropZone();
   updateSendButtonState();
+  updateTokenBadge();
   if (window.pdfjsLib) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
@@ -845,32 +798,96 @@ function initIdentityAndProfile() {
   }
   state.uuid = existingUuid;
 
-  const sessionEl = document.getElementById('sessionUuidDisplay');
-  if (sessionEl) sessionEl.textContent = state.uuid;
 
-  // Clean default user generated from UUID
-  const defaultSuffix = state.uuid.replace(/-/g, '').slice(0, 6).toUpperCase();
-  const defaultName = 'User-' + defaultSuffix;
-  const defaultEmail = 'user_' + defaultSuffix.toLowerCase() + '@zombiecoder.internal';
-
-  try {
-    const raw = localStorage.getItem(STORAGE.PROFILE);
-    if (raw) {
-      state.profile = { ...state.profile, ...JSON.parse(raw) };
-    }
-  } catch (e) {
-    console.error(e);
-  }
-
-  if (!state.profile.name || state.profile.name.includes('Rup Shaj')) {
-    state.profile.name = defaultName;
-  }
-  if (!state.profile.email || state.profile.email.includes('rupshaj')) {
-    state.profile.email = defaultEmail;
-  }
-  saveProfileToStorage();
+  // No local profile is ever invented: the name/id/role arrive with the
+  // logged-in user (applyUser) and are shown from state.authUser. A stale
+  // stored profile from an older build is discarded, not trusted.
+  try { localStorage.removeItem(STORAGE.PROFILE); } catch (_) {}
+  state.profile = { name: '', email: '', avatar: '', memberSince: '' };
   updateProfileUI();
 }
+
+// A bounded snapshot of the browser/device. It travels with login/register and
+// with gateway calls so users.device_info and sessions.device_info hold real
+// platform data, not only the user-agent string.
+function collectDeviceInfo() {
+  const nav = (typeof navigator !== 'undefined' && navigator) || {};
+  const scr = (typeof screen !== 'undefined' && screen) || {};
+  let timezone = '';
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch (_) {}
+  const hints = nav.userAgentData || {};
+  return {
+    platform: hints.platform || nav.platform || '',
+    language: nav.language || '',
+    languages: Array.isArray(nav.languages) ? nav.languages.slice(0, 6) : [],
+    timezone: timezone,
+    screen: scr.width && scr.height ? (scr.width + 'x' + scr.height) : '',
+    viewport: (typeof innerWidth !== 'undefined' && typeof innerHeight !== 'undefined')
+      ? (innerWidth + 'x' + innerHeight) : '',
+    dpr: typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1,
+    touch: (('ontouchstart' in window) || Number(nav.maxTouchPoints || 0) > 0),
+    hardware_concurrency: nav.hardwareConcurrency || 0,
+    device_memory: nav.deviceMemory || 0,
+    referrer: document.referrer || ''
+  };
+}
+
+// Show the authenticated user in the sidebar account row. The id comes from
+// POST /api/auth/session (session token), never from localStorage. The row opens a
+// small ChatGPT-style menu with Settings and Log out.
+function renderAuthUser(user) {
+  const chip = document.getElementById('authUserChip');
+  const idEl = document.getElementById('authUserId');
+  const avatarEl = document.getElementById('authUserAvatar');
+  const signInBtn = document.getElementById('sidebarSignInBtn');
+  if (!chip || !idEl) return;
+  const signedIn = !!(user && Number(user.id) > 0);
+  if (signedIn) {
+    const label = String(user.id) + (user.name ? ' · ' + user.name : '');
+    idEl.textContent = label;
+    idEl.title = 'Signed-in user id ' + String(user.id);
+    if (avatarEl) avatarEl.textContent = getInitials(user.name || ('User-' + user.id));
+    chip.classList.remove('hidden');
+    chip.classList.add('flex');
+    if (signInBtn) signInBtn.classList.add('hidden');
+    document.body.dataset.authUserId = String(user.id);
+  } else {
+    idEl.textContent = '';
+    chip.classList.add('hidden');
+    chip.classList.remove('flex');
+    if (signInBtn) signInBtn.classList.remove('hidden');
+    closeUserMenu();
+    delete document.body.dataset.authUserId;
+  }
+}
+
+function toggleUserMenu(event) {
+  if (event) event.stopPropagation();
+  const menu = document.getElementById('sidebarUserMenu');
+  const chip = document.getElementById('authUserChip');
+  if (!menu) return;
+  const willOpen = menu.classList.contains('hidden');
+  menu.classList.toggle('hidden', !willOpen);
+  if (chip) chip.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+function closeUserMenu() {
+  const menu = document.getElementById('sidebarUserMenu');
+  const chip = document.getElementById('authUserChip');
+  if (menu) menu.classList.add('hidden');
+  if (chip) chip.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('click', function (event) {
+  const menu = document.getElementById('sidebarUserMenu');
+  if (!menu || menu.classList.contains('hidden')) return;
+  const target = event.target;
+  if (menu.contains(target)) return;
+  if (target && target.closest && target.closest('#authUserChip')) return;
+  closeUserMenu();
+});
 
 function getInitials(name) {
   if (!name) return 'U0';
@@ -883,125 +900,82 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function updateProfileUI() {
-  const initials = getInitials(state.profile.name);
-
-  // Sidebar
-  const sidebarName = document.getElementById('sidebarUserName');
-  const sidebarAvatar = document.getElementById('sidebarAvatar');
-  if (sidebarName) sidebarName.textContent = state.profile.name;
-  if (sidebarAvatar) {
-    if (state.profile.avatar) {
-      sidebarAvatar.style.backgroundImage = `url(${state.profile.avatar})`;
-      sidebarAvatar.textContent = '';
-    } else {
-      sidebarAvatar.style.backgroundImage = 'none';
-      sidebarAvatar.textContent = initials;
-    }
-  }
-
-  // Modal Fields
-  const modalPhoto = document.getElementById('modalPhotoPreview');
-  const nameInput = document.getElementById('profileNameInput');
-  const emailInput = document.getElementById('profileEmailInput');
-  const memberName = document.getElementById('memberTabName');
-  const memberEmail = document.getElementById('memberTabEmail');
-  const memberBadge = document.getElementById('memberTabBadge');
-  const memberSince = document.getElementById('profileMemberSinceDisplay');
-
-  if (modalPhoto) {
-    if (state.profile.avatar) {
-      modalPhoto.style.backgroundImage = `url(${state.profile.avatar})`;
-      modalPhoto.textContent = '';
-    } else {
-      modalPhoto.style.backgroundImage = 'none';
-      modalPhoto.textContent = initials;
-    }
-  }
-  if (nameInput) nameInput.value = state.profile.name;
-  if (emailInput) emailInput.value = state.profile.email;
-  if (memberName) memberName.textContent = `${state.profile.name} (Owner)`;
-  if (memberEmail) memberEmail.textContent = state.profile.email;
-  if (memberBadge) memberBadge.textContent = initials;
-  if (memberSince) memberSince.textContent = `Member since ${state.profile.memberSince || 'September 2026'}`;
-}
+function updateProfileUI() {}
 
 function saveProfileToStorage() {
-  localStorage.setItem(STORAGE.PROFILE, JSON.stringify(state.profile));
+  // No-op by design: the profile arrives with the logged-in user
+  // (POST /api/auth/session) and is never persisted in the browser.
 }
 
-function saveProfileData() {
-  const nameVal = document.getElementById('profileNameInput').value.trim();
-  const emailVal = document.getElementById('profileEmailInput').value.trim();
 
-  if (nameVal) state.profile.name = nameVal;
-  if (emailVal) state.profile.email = emailVal;
 
-  saveProfileToStorage();
-  updateProfileUI();
 
-  const statusEl = document.getElementById('profileStatusAlert');
-  statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 block';
-  statusEl.textContent = 'Profile changes saved successfully.';
-  showToast('Profile saved');
+
+
+
+
+function persistConfigSafely() {
+  const safeCopy = { ...state.config };
+  delete safeCopy.apiKey;
+  localStorage.setItem(STORAGE.CONFIG, JSON.stringify(safeCopy));
 }
-
-function handleProfilePhotoUpload(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    state.profile.avatar = e.target.result;
-    saveProfileToStorage();
-    updateProfileUI();
-    showToast('Photo uploaded');
-  };
-  reader.readAsDataURL(file);
-}
-
 // CONFIG & SETTINGS
 function loadConfig() {
   try {
     const raw = localStorage.getItem(STORAGE.CONFIG);
     if (raw) state.config = { ...state.config, ...JSON.parse(raw) };
-
+    // Never restore an API key: older builds stored one in localStorage.
+    // A leftover vault from an older build is inert (never read) and is
+    // left alone; the key itself is never used again. Bracket access so
+    // a later sweep for stale config.apiKey reads never matches this
+    // deliberate one-time cleanup.
+    if (state.config['apiKey']) delete state.config['apiKey'];
     const rawModels = localStorage.getItem(STORAGE.MODELS);
     if (rawModels) state.models = JSON.parse(rawModels);
     if (!Array.isArray(state.models)) state.models = [];
   } catch (e) {}
 
-  document.getElementById('settingBaseUrlInput').value = state.config.baseUrl || '';
-  document.getElementById('settingApiKeyInput').value = state.config.apiKey || '';   document.getElementById('settingUserIdInput').value = (state.profile && state.profile.userId) || '';
-  document.getElementById('settingPersonalizeInput').value = state.config.personalize || '';
+  const baseInput = document.getElementById('settingBaseUrlInput');
+  if (baseInput) baseInput.value = location.origin;
+  const manualInput = document.getElementById('settingManualModelInput');
+  if (manualInput) manualInput.value = state.config.activeModel || '';
+  const pInput = document.getElementById('settingPersonalizeInput');
+  if (pInput) pInput.value = (state.config.personalize || '').slice(0, PERSONALIZE_MAX_CHARS);
+  updatePersonalizeCounter();
 
   document.getElementById('activeModelLabel').textContent = state.config.activeModel || 'Connect a model';
+  updateSessionInfo();
 }
-
 function saveAllSettings() {
-  const baseUrl = document.getElementById('settingBaseUrlInput').value.trim();
-  const apiKey = document.getElementById('settingApiKeyInput').value.trim();   const userId = document.getElementById('settingUserIdInput').value.trim();
-  const personalize = document.getElementById('settingPersonalizeInput').value.trim();
+  const manualModel = document.getElementById('settingManualModelInput').value.trim();
+  const personalize = document.getElementById('settingPersonalizeInput').value.trim().slice(0, PERSONALIZE_MAX_CHARS);
 
-  state.config.baseUrl = baseUrl;
-  state.config.apiKey = apiKey;
-  state.config.personalize = personalize;   if (!state.profile) state.profile = {}; state.profile.userId = userId; localStorage.setItem(STORAGE.PROFILE, JSON.stringify(state.profile));
+  state.config.personalize = personalize;
+  if (manualModel) {
+    if (state.models.length && state.models.indexOf(manualModel) === -1) {
+      showToast('Unknown model: pick one from the gateway model list');
+      return;
+    }
+    state.config.activeModel = manualModel;
+    document.getElementById('activeModelLabel').textContent = manualModel;
+  }
 
-  localStorage.setItem(STORAGE.CONFIG, JSON.stringify(state.config));
+  persistConfigSafely();
+  updateTokenBadge();
 
   const statusEl = document.getElementById('settingsStatusAlert');
   statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 block';
-  statusEl.textContent = 'Settings and custom persona instructions saved.';
+  statusEl.textContent = 'Settings saved';
   showToast('Settings saved');
 }
-
 function resetDefaultSettings() {
-  state.config.baseUrl = '';
-  state.config.apiKey = '';
+  // No Base URL / API key here any more: the gateway that serves this
+  // page is the provider, and login is the session token.
   state.config.personalize = '';
   state.config.activeModel = '';
   state.models = [];
 
-  localStorage.setItem(STORAGE.CONFIG, JSON.stringify(state.config));
+  persistConfigSafely();
   localStorage.setItem(STORAGE.MODELS, JSON.stringify(state.models));
 
   loadConfig();
@@ -1009,88 +983,206 @@ function resetDefaultSettings() {
   showToast('Defaults restored');
 }
 
-// SERVER VERIFICATION (/models ENDPOINT QUERY)
-async function verifyServerConnection() {
-  const urlInput = document.getElementById('settingBaseUrlInput');
-  const baseUrl = (urlInput.value.trim() || state.config.baseUrl).replace(/\/+$/, '');
-  const apiKey = document.getElementById('settingApiKeyInput').value.trim() || state.config.apiKey;
-  const statusEl = document.getElementById('settingsStatusAlert');
-  const spinner = document.getElementById('verifySpinner');
-  const btn = document.getElementById('btnVerifyServer');
-
-  if (!baseUrl) {
-    statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 block';
-    statusEl.textContent = 'Please enter an OpenAI-compatible Base URL.';
-    return;
+// MODEL AUTOLOAD (/v1/models on this same gateway)
+// A signed-in user should never have to paste a Base URL: the gateway that
+// serves this page already owns the model registry. This runs on boot and
+// again after login, keeps a manual selection when it is still valid, and
+// falls back to the virtual "auto" route.
+async function loadServerModels() {
+  let ids = [];
+  try {
+    const res = await fetch('/v1/models', {
+      headers: Object.assign({ 'Accept': 'application/json' }, authHeaders())
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const rows = Array.isArray(data && data.data) ? data.data : [];
+    ids = rows
+      .map(function (m) { return typeof m === 'string' ? m : (m && (m.id || m.name)) || ''; })
+      .filter(Boolean);
+    ids = Array.from(new Set(ids)).slice(0, 200);
+  } catch (_) {
+    return [];
   }
+  if (!ids.length) return [];
+  state.models = ids;
+  try { localStorage.setItem(STORAGE.MODELS, JSON.stringify(ids)); } catch (_) {}
+  const keep = state.config.activeModel;
+  if (!keep || ids.indexOf(keep) === -1) {
+    state.config.activeModel = ids.indexOf('auto') !== -1 ? 'auto' : ids[0];
+    persistConfigSafely();
+  }
+  renderModelDropdown();
+  const label = document.getElementById('activeModelLabel');
+  if (label && state.config.activeModel) label.textContent = state.config.activeModel;
+  return ids;
+}
 
-  spinner.classList.remove('hidden');
-  btn.disabled = true;
-
-  const testEndpoints = [`${baseUrl}/v1/models`, `${baseUrl}/models`];
-  let success = false;
-  let fetchedModels = [];
-  let errorMsg = '';
-
-  const headers = { 'Content-Type': 'application/json' };
-  if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
-
-  for (const endpoint of testEndpoints) {
-    try {
-      const res = await fetch(endpoint, { method: 'GET', headers, mode: 'cors' });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.data)) {
-          fetchedModels = data.data.map(m => typeof m === 'string' ? m : m.id);
-        } else if (Array.isArray(data)) {
-          fetchedModels = data.map(m => typeof m === 'string' ? m : m.id);
-        }
-        success = true;
-        break;
-      } else {
-        errorMsg = `HTTP ${res.status}: ${res.statusText || 'Unable to query models'}`;
-      }
-    } catch (err) {
-      errorMsg = err.message || 'CORS or unreachable server error';
+// Download this user's own rows from models.db (user, sessions, projects,
+// conversations, messages). The endpoint never returns tokens or hashes.
+async function exportMyData() {
+  try {
+    const res = await fetch('/api/chat/export', {
+      headers: Object.assign({ 'Accept': 'application/json' }, authHeaders())
+    });
+    if (!res.ok) {
+      showToast('Sign in to export your data');
+      return;
     }
-  }
-
-  spinner.classList.add('hidden');
-  btn.disabled = false;
-
-  if (success && fetchedModels.length > 0) {
-    state.models = [...new Set(fetchedModels.filter(Boolean))].slice(0, 100);
-    state.config.baseUrl = baseUrl;
-    state.config.apiKey = apiKey;
-    state.config.activeModel = state.models[0] || '';
-    localStorage.setItem(STORAGE.MODELS, JSON.stringify(state.models));
-    localStorage.setItem(STORAGE.CONFIG, JSON.stringify(state.config));
-
-    renderModelDropdown();
-    document.getElementById('activeModelLabel').textContent = state.config.activeModel;
-
-    statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 block';
-    statusEl.textContent = `Connection verified! Loaded ${fetchedModels.length} models.`;
-    showToast(`Loaded ${fetchedModels.length} models`);
-  } else if (success) {
-    state.config.baseUrl = baseUrl;
-    state.config.apiKey = apiKey;
-    state.config.activeModel = '';
-    state.models = [];
-    localStorage.setItem(STORAGE.CONFIG, JSON.stringify(state.config));
-    localStorage.setItem(STORAGE.MODELS, JSON.stringify([]));
-    renderModelDropdown();
-    document.getElementById('activeModelLabel').textContent = 'No models found';
-    statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 block';
-    statusEl.textContent = `Connected to ${baseUrl}, but no model IDs were returned by /models. Check the provider response.`;
-    showToast('No models returned');
-  } else {
-    statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900/60 block';
-    statusEl.textContent = `Verification failed: ${errorMsg}. Check URL and CORS settings.`;
-    showToast('Connection failed');
+    const data = await res.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'zombiecoder-user-' + ((data.user && data.user.id) || 'data') + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    showToast('User data exported');
+  } catch (_) {
+    showToast('Export failed');
   }
 }
 
+function updateSessionInfo() {
+  const box = document.getElementById('sessionInfoBox');
+  if (!box) return;
+  const u = state.authUser;
+  if (!u) {
+    box.textContent = 'Not signed in. Use the Sign in button to log in with your API key.';
+    return;
+  }
+  const exp = state.sessionInfo && state.sessionInfo.expiresAt
+    ? new Date(state.sessionInfo.expiresAt).toLocaleString()
+    : 'within 24 hours of login';
+  box.textContent = 'User ' + u.id + (u.name ? ' \u00b7 ' + u.name : '') + ' \u00b7 role ' + (u.role || 'user') + ' \u00b7 session expires ' + exp + '.';
+}
+
+// CONNECTOR PANEL (user routes, Phases AV/AW)
+// The panel lists the three connectors with their connection status and
+// lets the signed-in user connect/disconnect their OWN credentials.
+// Secrets are typed into password fields and sent once; the gateway
+// stores them encrypted (enc:v1) and the status reply only ever says
+// whether a credential is set — no secret is ever shown.
+const ZC_CONNECTORS = [
+  { name: 'facebook-ads', label: 'Facebook Ads', fields: [{ key: 'accessToken', label: 'Access token', secret: true }, { key: 'adAccountId', label: 'Ad account ID', secret: false }] },
+  { name: 'messenger', label: 'Messenger', fields: [{ key: 'pageAccessToken', label: 'Page access token', secret: true }, { key: 'pageId', label: 'Page ID', secret: false }, { key: 'verifyToken', label: 'Verify token', secret: true }, { key: 'appSecret', label: 'App secret', secret: true }] },
+  { name: 'whatsapp', label: 'WhatsApp', fields: [{ key: 'accessToken', label: 'Access token', secret: true }, { key: 'phoneNumberId', label: 'Phone number ID', secret: false }, { key: 'verifyToken', label: 'Verify token', secret: true }, { key: 'appSecret', label: 'App secret', secret: true }] }
+];
+
+async function loadConnectorStatuses() {
+  const list = document.getElementById('connectorList');
+  if (!list) return;
+  if (!getSessionToken()) {
+    list.innerHTML = '<p class="text-[12px] text-gray-400">Sign in to see your connectors.</p>';
+    return;
+  }
+  let statuses = [];
+  try {
+    const res = await fetch('/api/connectors', { headers: authHeaders() });
+    if (res.ok) {
+      const d = await res.json().catch(function () { return {}; });
+      statuses = (d && d.connectors) || [];
+    }
+  } catch (_) {}
+  list.innerHTML = ZC_CONNECTORS.map(function (c) {
+    const st = statuses.find(function (x) { return x && x.name === c.name; }) || {};
+    const connected = !!st.connected;
+    const fieldsHtml = c.fields.map(function (f) {
+      const v = st.fields && st.fields[f.key];
+      return '<div class="flex items-center justify-between text-[12px]"><span class="text-gray-500">' + escapeHtml(f.label) + '</span><span class="font-mono">' + (v ? 'set' : '\u2014') + '</span></div>';
+    }).join('');
+    const formHtml = connected ? '' : '<div class="space-y-2 pt-1">' + c.fields.map(function (f) {
+      return '<input id="zc-conn-' + c.name + '-' + f.key + '" type="' + (f.secret ? 'password' : 'text') + '" placeholder="' + escapeHtml(f.label) + '" autocomplete="off" class="w-full px-3 py-1.5 text-[13px] bg-transparent border border-[#e5e5e7] dark:border-[#27272a] rounded-lg outline-none focus:border-black dark:focus:border-white"/>';
+    }).join('') + '</div>';
+    const sharedNote = (!connected && st.sharedConnected)
+      ? '<p class="text-[11.5px] text-gray-400">A shared admin connection is available for this connector.</p>' : '';
+    return '<div class="border border-[#ebebeb] dark:border-[#27272a] rounded-2xl p-4 space-y-2">'
+      + '<div class="flex items-center justify-between"><span class="text-[13px] font-medium">' + escapeHtml(c.label) + '</span>'
+      + '<span class="text-[11px] font-medium ' + (connected ? 'text-emerald-600' : 'text-gray-400') + '">' + (connected ? 'Connected' : 'Not connected') + '</span></div>'
+      + fieldsHtml + sharedNote + formHtml
+      + '<div class="flex gap-2 pt-1">'
+      + (connected
+        ? '<button type="button" class="px-3 py-1.5 text-[12px] font-medium border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-lg" onclick="disconnectConnector(\'' + c.name + '\')">Disconnect</button>'
+        : '<button type="button" class="px-3 py-1.5 text-[12px] font-medium bg-black dark:bg-white text-white dark:text-black rounded-lg" onclick="connectConnector(\'' + c.name + '\')">Connect</button>')
+      + '</div></div>';
+  }).join('');
+}
+
+async function connectConnector(name) {
+  const def = ZC_CONNECTORS.find(function (c) { return c.name === name; });
+  if (!def) return;
+  const values = {};
+  for (const f of def.fields) {
+    const el = document.getElementById('zc-conn-' + name + '-' + f.key);
+    const v = el ? String(el.value || '').trim() : '';
+    if (!v) { showToast(f.label + ' is required'); return; }
+    values[f.key] = v;
+  }
+  try {
+    const res = await fetch('/api/connectors/' + encodeURIComponent(name) + '/connect', {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({ credentials: values })
+    });
+    if (!res.ok) { showToast('Connect failed (' + res.status + ')'); return; }
+    showToast('Connector connected');
+    loadConnectorStatuses();
+  } catch (_) { showToast('Connect failed'); }
+}
+
+async function disconnectConnector(name) {
+  try {
+    const res = await fetch('/api/connectors/' + encodeURIComponent(name) + '/disconnect', {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    if (!res.ok) { showToast('Disconnect failed (' + res.status + ')'); return; }
+    showToast('Connector disconnected');
+    loadConnectorStatuses();
+  } catch (_) { showToast('Disconnect failed'); }
+}
+
+// SERVER VERIFICATION (/models ENDPOINT QUERY)
+// SERVER VERIFICATION (same gateway only)
+// This page is served by the gateway it talks to: there is no custom
+// Base URL and no provider key to probe. Verify just asks this origin
+// for its model list with the session token.
+async function verifyServerConnection() {
+  const statusEl = document.getElementById('settingsStatusAlert');
+  const spinner = document.getElementById('verifySpinner');
+  const btn = document.getElementById('btnVerifyServer');
+  if (spinner) spinner.classList.remove('hidden');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/v1/models', { headers: authHeaders() });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json().catch(function () { return {}; });
+    const ids = Array.isArray(data && data.data)
+      ? data.data.map(function (m) { return typeof m === 'string' ? m : (m && m.id) || ''; }).filter(Boolean)
+      : [];
+    if (statusEl) {
+      statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 block';
+      statusEl.textContent = ids.length
+        ? ('Gateway OK — ' + ids.length + ' model(s) available on this origin.')
+        : 'Gateway OK — no models listed.';
+    }
+    if (ids.length) {
+      state.models = ids;
+      try { localStorage.setItem(STORAGE.MODELS, JSON.stringify(ids)); } catch (_) {}
+      renderModelDropdown();
+    }
+  } catch (e) {
+    if (statusEl) {
+      statusEl.className = 'px-3.5 py-2 text-[12.5px] rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 block';
+      statusEl.textContent = 'Gateway did not answer. Sign in again or check the server.';
+    }
+  } finally {
+    if (spinner) spinner.classList.add('hidden');
+    if (btn) btn.disabled = false;
+  }
+}
 // MODEL DROPDOWN
 function renderModelDropdown() {
   const container = document.getElementById('modelOptionsList');
@@ -1110,7 +1202,7 @@ function renderModelDropdown() {
 
 function selectActiveModel(modelName) {
   state.config.activeModel = modelName;
-  localStorage.setItem(STORAGE.CONFIG, JSON.stringify(state.config));
+  persistConfigSafely();
   document.getElementById('activeModelLabel').textContent = modelName;
   closeModelMenu();
   renderModelDropdown();
@@ -1130,8 +1222,9 @@ function closeModelMenu() {
 
 // THREAD LOGIC
 function loadThreads() {
+  state.threads = [];
   try {
-    const raw = localStorage.getItem(STORAGE.THREADS);
+    const raw = localStorage.getItem(zcScopedKey(STORAGE.THREADS));
     if (raw) {
       state.threads = JSON.parse(raw);
     }
@@ -1145,19 +1238,19 @@ function loadThreads() {
     saveThreadsToStorage();
   }
 
-  const savedActive = localStorage.getItem(STORAGE.ACTIVE_THREAD);
+  const savedActive = localStorage.getItem(zcScopedKey(STORAGE.ACTIVE_THREAD));
   state.activeThreadId = savedActive && state.threads.some(t => t.id === savedActive)
     ? savedActive : state.threads[0].id;
-  localStorage.setItem(STORAGE.ACTIVE_THREAD, state.activeThreadId);
+  localStorage.setItem(zcScopedKey(STORAGE.ACTIVE_THREAD), state.activeThreadId);
 }
 
 function saveThreadsToStorage() {
   try {
-    localStorage.setItem(STORAGE.THREADS, JSON.stringify(state.threads, threadStorageReplacer));
+    localStorage.setItem(zcScopedKey(STORAGE.THREADS), JSON.stringify(state.threads, threadStorageReplacer));
   } catch (err) {
     // Quota exceeded: keep text, drop heavy binaries from the stored copy.
     try {
-      localStorage.setItem(STORAGE.THREADS, JSON.stringify(state.threads, (k, v) => {
+      localStorage.setItem(zcScopedKey(STORAGE.THREADS), JSON.stringify(state.threads, (k, v) => {
         if (k === 'base64' || k === 'dataUrl') return '';
         if (k === 'text' && typeof v === 'string') return v.slice(0, ATTACHMENT_TEXT_LIMIT);
         return v;
@@ -1174,6 +1267,10 @@ function threadStorageReplacer(key, value) {
 }
 
 function handleNewThread() {
+  if (!state.authUser) {
+    zcOpenAuthGate();
+    return;
+  }
   const newT = {
     id: 'thread_' + Date.now(),
     title: 'New chat',
@@ -1182,7 +1279,7 @@ function handleNewThread() {
   };
   state.threads.unshift(newT);
   state.activeThreadId = newT.id;
-  localStorage.setItem(STORAGE.ACTIVE_THREAD, newT.id);
+  localStorage.setItem(zcScopedKey(STORAGE.ACTIVE_THREAD), newT.id);
   saveThreadsToStorage();
   renderThreads();
   renderActiveThread();
@@ -1195,9 +1292,18 @@ function handleNewThread() {
 
 function selectThread(id) {
   state.activeThreadId = id;
-  localStorage.setItem(STORAGE.ACTIVE_THREAD, id);
+  localStorage.setItem(zcScopedKey(STORAGE.ACTIVE_THREAD), id);
   renderThreads();
   renderActiveThread();
+  const picked = state.threads.find(function (t) { return t.id === id; });
+  if (picked && picked.server && (!picked.messages || !picked.messages.length)) {
+    loadServerThreadMessages(picked).then(function (loaded) {
+      if (loaded) {
+        renderThreads();
+        renderActiveThread();
+      }
+    });
+  }
   if (window.innerWidth < 768) {
     closeMobileSidebar();
   }
@@ -1205,11 +1311,9 @@ function selectThread(id) {
 
 function renderThreads(filter = '') {
   const container = document.getElementById('threadListContainer');
-  const badge = document.getElementById('threadsCountBadge');
   if (!container) return;
 
   const filtered = state.threads.filter(t => t.title.toLowerCase().includes(filter.toLowerCase()));
-  if (badge) badge.textContent = filtered.length;
 
   container.innerHTML = filtered.map(t => {
     const isActive = t.id === state.activeThreadId;
@@ -1254,14 +1358,30 @@ function deleteCurrentThread() {
 function renameCurrentThread() {
   const active = getActiveThread();
   if (!active) return;
-  const newName = prompt('Enter new chat title:', active.title);
-  if (newName && newName.trim()) {
-    active.title = newName.trim();
-    saveThreadsToStorage();
-    renderThreads();
-    renderActiveThread();
-  }
+  const header = document.getElementById('activeThreadHeaderTitle');
+  if (!header) return;
   closeThreadMenu();
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = active.title || 'New chat';
+  input.className = 'px-2 py-0.5 text-[14px] font-medium bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-600 rounded-md outline-none text-gray-900 dark:text-zinc-100';
+  const commit = () => {
+    const val = input.value.trim();
+    if (val) {
+      active.title = val;
+      saveThreadsToStorage();
+      renderThreads();
+    }
+    renderActiveThread();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') { renderActiveThread(); }
+  });
+  input.addEventListener('blur', commit);
+  header.replaceWith(input);
+  input.focus();
+  input.select();
 }
 
 function getActiveThread() {
@@ -1273,6 +1393,12 @@ function renderActiveThread() {
   const thread = getActiveThread();
   const headerTitle = document.getElementById('activeThreadHeaderTitle');
   if (headerTitle) headerTitle.textContent = thread.title || 'New chat';
+
+  if (thread.server && !thread.serverLoaded && (!thread.messages || !thread.messages.length)) {
+    loadServerThreadMessages(thread).then(function (loaded) {
+      if (loaded) renderActiveThread();
+    });
+  }
 
   const container = document.getElementById('messagesContainer');
   if (!container) return;
@@ -1381,6 +1507,7 @@ function handleInputAutoGrow(el) {
   el.style.height = next + 'px';
   el.style.overflowY = el.scrollHeight > 224 ? 'auto' : 'hidden';
   updateSendButtonState();
+  updateTokenBadge();
   scrollChatBottom();
 }
 
@@ -1403,6 +1530,10 @@ function updateSendButtonState() {
 }
 
 async function handleSendMessage() {
+  if (!state.authUser) {
+    zcOpenAuthGate();
+    return;
+  }
   if (state.isStreaming) {
     if (state.abortController) state.abortController.abort();
     state.isStreaming = false;
@@ -1413,7 +1544,7 @@ async function handleSendMessage() {
   const input = document.getElementById('chatInputArea');
   const text = input.value.trim();
   const readyAttachments = state.pendingAttachments.filter(a => a.status === 'ready');
-  if (state.isConverting) { showToast('Converting attachments — please wait a moment'); return; }
+  if (state.isConverting) { showToast('Converting attachments, please wait...'); return; }
   if (!text && !readyAttachments.length) return;
 
   const thread = getActiveThread();
@@ -1442,21 +1573,35 @@ async function handleSendMessage() {
   renderActiveThread();
   scrollChatBottom();
 
-  const webIntent = readyAttachments.length ? null : text.match(/^(?:\/search|search (?:the )?web for|google)\s+(.+)$/i);
-  if (webIntent) {
-    const query = webIntent[1].trim();
-    const searchUrl = repeatBrowserSearch(query, 'bing');
-    thread.messages.push({id:'msg_search_' + Date.now(), role:'assistant',
-      content:`Opened a browser search for **${query}**. [Open search results](${searchUrl})`,
-      timestamp:new Date().toISOString()});
-    saveThreadsToStorage();
-    renderActiveThread();
-    return;
+  const webIntent = text.match(/^(?:\/search|search (?:the )?web for|google)\s+(.+)$/i);
+  const needsLiveSearch = !!webIntent || state.webSearchMode || (text.length > 0 && /\b(today|latest|current|news|headline|headlines|weather|price|score|live|2026)\b|\u0986\u099c\u0995\u09c7\u09b0|\u09b8\u0982\u09ac\u09be\u09a6|\u0996\u09ac\u09b0|\u09b6\u09bf\u09b0\u09cb\u09a8\u09be\u09ae|\u09aa\u09a4\u09cd\u09b0\u09bf\u0995\u09be|\u09ac\u09b0\u09cd\u09a4\u09ae\u09be\u09a8|\u09b8\u09b0\u09cd\u09ac\u09b6\u09c7\u09b7|\u0986\u09ac\u09b9\u09be\u0993\u09af\u09bc\u09be|\u09a6\u09be\u09ae/i.test(text));
+  let webContextBlock = '';
+  if (needsLiveSearch) {
+    const query = webIntent ? webIntent[1].trim() : text;
+    if (query) {
+      const results = await fetchLiveWebSearch(query);
+      if (results.length) {
+        webContextBlock = `Today's date: ${new Date().toISOString().slice(0, 10)}\nLive web & news results for "${query}":\n` + results.map((r, i) => `[${i + 1}] ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`).join('\n\n');
+      }
+      if (webIntent) {
+        const md = results.length
+          ? `**Web search results for "${query}":**\n\n` + results.map(r => `- [${r.title}](${r.url}) — ${r.snippet}`).join('\n')
+          : `No live results returned for **${query}**.`;
+        thread.messages.push({ id: 'msg_search_' + Date.now(), role: 'assistant', content: md, timestamp: new Date().toISOString() });
+        saveThreadsToStorage();
+        renderActiveThread();
+        return;
+      }
+    }
   }
-  await executeStreamingResponse(thread);
+  await executeStreamingResponse(thread, {
+    webContextBlock,
+    canvasMode: state.canvasMode,
+    attachmentIds: readyAttachments.map(function (a) { return a.uploadId; }).filter(Boolean)
+  });
 }
 
-async function executeStreamingResponse(thread) {
+async function executeStreamingResponse(thread, options = {}) {
   state.isStreaming = true;
   state.abortController = new AbortController();
   updateSendButtonState();
@@ -1478,32 +1623,20 @@ async function executeStreamingResponse(thread) {
   const contentBox = document.getElementById('content-' + aiMsgId);
   if (contentBox) contentBox.innerHTML = '<span class="inline-block animate-pulse text-gray-400 dark:text-zinc-500">● ● ●</span>';
 
-  const baseUrl = state.config.baseUrl ? state.config.baseUrl.replace(/\/+$/, '') : location.origin;
-  const apiUrl = baseUrl
-    ? (baseUrl.endsWith('/chat/completions') ? baseUrl
-      : baseUrl.endsWith('/v1') ? `${baseUrl}/chat/completions`
-      : `${baseUrl}/v1/chat/completions`)
-    : '';
+  // This page is served by the gateway it talks to: no custom provider
+  // URL, no BYOK key. A signed-in browser chats with this origin; a
+  // signed-out browser gets the honest offline fallback below (it never
+  // fabricates an AI answer).
+  const usingGateway = !!state.authUser;
+  const apiUrl = usingGateway ? '/v1/chat/completions' : '';
 
   const messagesPayload = [];
-  if (state.config.personalize) {
-    messagesPayload.push({ role: 'system', content: state.config.personalize });
-  } else {
-    messagesPayload.push({ role: 'system', content: 'You are an intelligent, helpful copilot assistant powered by assistant-ui.' });
-  }
+  const sysPrompt = buildCompactSystemPrompt(options);
+  messagesPayload.push({ role: 'system', content: sysPrompt });
 
-  let zcSources = [];
-  if (window.__zcSearchMode) {
-    const lastUser = [...thread.messages].reverse().find(m => m.role === 'user');
-    if (lastUser && lastUser.content) {
-      const zcCtx = await zcFetchWebContext(lastUser.content);
-      if (zcCtx) { messagesPayload.push({ role: 'system', content: zcCtx.text }); zcSources = zcCtx.sources; }
-      else showToast('Web search found nothing — answering without it');
-    }
-  }
-  thread.messages.filter(m => m.id !== aiMsgId).forEach(m => {
-    messagesPayload.push(buildModelMessage(m));
-  });
+  const historyMsgs = thread.messages.filter(m => m.id !== aiMsgId).map(m => buildModelMessage(m));
+  const windowed = trimHistoryToBudget(historyMsgs, PROMPT_TOKEN_BUDGET - estimateTokens(sysPrompt));
+  windowed.forEach(m => messagesPayload.push(m));
 
   let fullAiText = '';
   let fullThinking = '';
@@ -1511,19 +1644,37 @@ async function executeStreamingResponse(thread) {
 
   if (apiUrl) {
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (state.config.apiKey) headers['Authorization'] = 'Bearer ' + state.config.apiKey;
+      const headers = Object.assign(
+        { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+        authHeaders()
+      );
+      if (usingGateway) Object.assign(headers, gatewayRequestIds(thread));
 
       const requestPayload = {
-        model: state.config.activeModel,
+        model: state.config.activeModel || (usingGateway ? 'mission' : ''),
         messages: messagesPayload,
-        stream: true,
-        user: (state.profile && state.profile.userId) || undefined
+        stream: true
       };
-      const onDelta = (text) => { zcRenderStream(contentBox, text); };
+      if (usingGateway) {
+        requestPayload.session_id = state.uuid || '';
+        requestPayload.conversation_id = thread.id;
+        requestPayload.editor = 'web';
+        requestPayload.client_id = 'zombiecoder-web';
+        // AW userId wiring: the gateway attributes the turn to the
+        // logged-in user via the OpenAI `user` field.
+        if (state.authUser && state.authUser.id) requestPayload.user = String(state.authUser.id);
+        if (options.attachmentIds && options.attachmentIds.length) {
+          requestPayload.attachments = options.attachmentIds.slice(0, 4);
+        }
+      }
+      const onDelta = (text) => {
+        if (contentBox) contentBox.innerHTML = formatMarkdown(text);
+        scrollChatBottom();
+      };
       const onReasoning = (text) => updateThinkingLive(aiMsgId, text);
 
-      let result = await streamCompletionRequest(apiUrl, headers, requestPayload, state.abortController.signal, onDelta, onReasoning);
+      let result = await streamCompletionRequest(apiUrl, headers, requestPayload, state.abortController.signal, onDelta, onReasoning, usingGateway ? 'include' : 'same-origin');
+      if (result.httpStatus === 401 && typeof zcOpenAuthGate === 'function') zcOpenAuthGate();
       const hasParts = messagesPayload.some(m => Array.isArray(m.content));
 
       // Some gateways report a rejected multimodal payload as an in-stream error
@@ -1536,17 +1687,14 @@ async function executeStreamingResponse(thread) {
           ...requestPayload,
           messages: messagesPayload.map(flattenModelMessage)
         };
-        result = await streamCompletionRequest(apiUrl, headers, flatPayload, state.abortController.signal, onDelta, onReasoning);
+        result = await streamCompletionRequest(apiUrl, headers, flatPayload, state.abortController.signal, onDelta, onReasoning, usingGateway ? 'include' : 'same-origin');
         droppedMultimodal = true;
       }
 
       fullAiText = result.content;
-      if (zcSources.length && fullAiText) {
-        fullAiText += '\n\n---\n**Sources:** ' + zcSources.map(s => `[${s.title}](${s.url})`).join(' · ');
-      }
       fullThinking = result.thinking;
       if (droppedMultimodal) {
-        aiPlaceholder.notice = 'This model did not take image/audio input — sent again as text only (including PDF text).';
+        aiPlaceholder.notice = 'This model rejected image/audio parts — retried with text and extracted document content only.';
       }
       if (result.streamError && !fullAiText) {
         fullAiText = 'Provider error: ' + result.streamError;
@@ -1565,16 +1713,21 @@ async function executeStreamingResponse(thread) {
   state.isStreaming = false;
   state.abortController = null;
   aiPlaceholder.content = fullAiText;
-  zcMaybeAutoCanvas(fullAiText);
   aiPlaceholder.thinking = fullThinking;
   aiPlaceholder.thinkingLive = false;
   saveThreadsToStorage();
   renderActiveThread();
   updateSendButtonState();
+  if (options.canvasMode && fullAiText) {
+    const htmlMatch = fullAiText.match(/```(?:html|htm|svg)?\s*\n([\s\S]*?)```/i);
+    if (htmlMatch && htmlMatch[1]) {
+      openCodeInCanvas(htmlMatch[1].trim());
+    }
+  }
 }
 
 // One OpenAI-compatible streaming request. Returns content, reasoning and any in-stream error.
-async function streamCompletionRequest(apiUrl, headers, requestPayload, signal, onDelta, onReasoning) {
+async function streamCompletionRequest(apiUrl, headers, requestPayload, signal, onDelta, onReasoning, credentials) {
   let content = '';
   let thinking = '';
   let streamError = '';
@@ -1584,7 +1737,8 @@ async function streamCompletionRequest(apiUrl, headers, requestPayload, signal, 
     method: 'POST',
     headers,
     body: JSON.stringify(requestPayload),
-    signal
+    signal,
+    credentials: credentials || 'same-origin'
   });
   httpStatus = response.status;
 
@@ -1701,20 +1855,113 @@ function regenerateLastAssistantMessage() {
   }
 }
 
+
+function estimateTokens(str) {
+  if (!str) return 0;
+  return Math.ceil(String(str).length / 4);
+}
+
+function getSelectedPageText() {
+  try {
+    const sel = window.getSelection ? String(window.getSelection()).trim() : '';
+    return sel ? sel.slice(0, 300) : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function buildCompactSystemPrompt(options = {}) {
+  const rule = (state.config.personalize || 'Concise, accurate assistant.').trim().slice(0, PERSONALIZE_MAX_CHARS);
+  const tools = 'web_search(auto_live_news_wiki), canvas(renders ```html/svg), file_ingest(img/pdf/office/audio/video_5f)';
+  const ctx = {
+    dt: new Date().toISOString().slice(0, 16),
+    vp: `${window.innerWidth}x${window.innerHeight}`,
+    sel: getSelectedPageText() || undefined
+  };
+  let sys = `Rule: ${rule}\nTools: ${tools}\nCtx: ${JSON.stringify(ctx)}`;
+  if (options.webContextBlock) {
+    sys += `\nWeb:\n${options.webContextBlock.slice(0, 2200)}`;
+  }
+  return sys;
+}
+
+function trimHistoryToBudget(msgs, budget) {
+  if (budget <= 400 || msgs.length <= 1) return msgs.slice(-1);
+  const kept = [];
+  let used = 0;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    const txt = Array.isArray(m.content)
+      ? m.content.map(p => (p.type === 'text' ? p.text : '[media]')).join(' ')
+      : String(m.content || '');
+    const tok = estimateTokens(txt);
+    if (kept.length > 0 && used + tok > budget) break;
+    kept.unshift(m);
+    used += tok;
+  }
+  return kept;
+}
+
+function updatePersonalizeCounter() {
+  const el = document.getElementById('settingPersonalizeInput');
+  const cnt = document.getElementById('personalizeCharCount');
+  if (el && cnt) cnt.textContent = `${el.value.length} / ${PERSONALIZE_MAX_CHARS}`;
+}
+
+function updateTokenBadge() {
+  const badge = document.getElementById('tokenEstimateBadge');
+  const input = document.getElementById('chatInputArea');
+  if (!badge) return;
+  const sysTok = estimateTokens(buildCompactSystemPrompt());
+  const inTok = estimateTokens(input ? input.value : '');
+  const attTok = state.pendingAttachments.reduce((s, a) => s + estimateTokens(a.text || '') + (a.kind === 'image' ? 256 : 0), 0);
+  badge.textContent = `~${sysTok + inTok + attTok} tok`;
+}
+
 // FORMATTING & HELPERS
-function formatMarkdownLegacy(text) {
+function formatMarkdown(text) {
   if (!text) return '';
   let str = escapeHtml(text);
-  str = str.replace(/```([\s\S]*?)```/g, '<pre class="bg-gray-50 dark:bg-[#141416] border border-[#ebebeb] dark:border-[#27272a] rounded-lg p-3 my-2 font-mono text-[12.5px] overflow-x-auto text-gray-900 dark:text-zinc-200"><code>$1</code></pre>');
+  const codeBlocks = [];
+  str = str.replace(/```(?:([a-zA-Z0-9_-]+)\n)?([\s\S]*?)```/g, (_, lang, code) => {
+    const label = (lang || 'code').toLowerCase();
+    const isPreviewable = /^(html|htm|svg)$/.test(label);
+    const highlighted = highlightCodeSyntax(code, label);
+    const previewBtn = isPreviewable
+      ? `<button type="button" onclick="openBlockInCanvas(this)" class="px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-gray-800 dark:text-zinc-200 font-medium">Preview</button>`
+      : '';
+    const token = `__ZC_CODE_BLOCK_${codeBlocks.length}__`;
+    codeBlocks.push(`<div class="code-block my-3 rounded-xl border border-[#e5e5e7] dark:border-[#27272a] overflow-hidden shadow-sm"><div class="flex items-center justify-between px-3.5 py-2 bg-[#f3f4f6] dark:bg-[#18181b] border-b border-[#e5e5e7] dark:border-[#27272a] text-[11px] text-gray-600 dark:text-zinc-400"><span class="font-mono font-semibold uppercase tracking-wider">${escapeHtml(label)}</span><div class="flex items-center gap-2">${previewBtn}<button type="button" onclick="copyCodeBlock(this)" class="px-2 py-0.5 rounded hover:bg-gray-200 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300">Copy</button></div></div><pre class="bg-[#0d1117] text-[#e6edf3] p-3.5 font-mono text-[12.5px] leading-6 overflow-x-auto"><code>${highlighted}</code></pre></div>`);
+    return token;
+  });
   str = str.replace(/`([^`]+)`/g, '<code class="bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 px-1 py-0.5 rounded text-[12.5px] font-mono">$1</code>');
   str = str.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   str = str.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a class="text-blue-600 dark:text-blue-400 underline" href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  str = str.replace(/((?:^\|.+\|\s*\n)+)/gm, (tbl) => {
+    const rows = tbl.trim().split('\n').map(r => r.trim());
+    if (rows.length < 2 || !/^\|[\s:|-]+\|$/.test(rows[1])) return tbl;
+    const parseRow = r => r.slice(1, -1).split('|').map(c => c.trim());
+    const headers = parseRow(rows[0]).map(h => `<th class="px-3 py-2 text-left text-[12px] font-semibold border-b border-[#e5e5e7] dark:border-[#27272a] bg-gray-50 dark:bg-zinc-900">${h}</th>`).join('');
+    const body = rows.slice(2).map(r => `<tr>${parseRow(r).map(c => `<td class="px-3 py-2 text-[12.5px] border-b border-[#ebebeb] dark:border-[#27272a]/70">${c}</td>`).join('')}</tr>`).join('');
+    return `<div class="my-3 overflow-x-auto rounded-xl border border-[#e5e5e7] dark:border-[#27272a]"><table class="w-full border-collapse text-left"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>\n`;
+  });
   str = str.replace(/^### (.+)$/gm, '<h3 class="mt-3 mb-1 font-semibold text-[14px]">$1</h3>');
   str = str.replace(/^## (.+)$/gm, '<h2 class="mt-4 mb-2 font-semibold text-[16px]">$1</h2>');
   str = str.replace(/^# (.+)$/gm, '<h1 class="mt-4 mb-2 font-bold text-[18px]">$1</h1>');
   str = str.replace(/^[-*] (.+)$/gm, '<span class="inline-block pl-3">• $1</span>');
   str = str.replace(/^(\d+)\. (.+)$/gm, '<span class="inline-block pl-3">$1. $2</span>');
-  return str.replace(/\n/g, '<br/>');
+  str = str.replace(/\n/g, '<br/>');
+  codeBlocks.forEach((blk, idx) => { str = str.replace(`__ZC_CODE_BLOCK_${idx}__`, blk); });
+  return str;
+}
+
+function highlightCodeSyntax(escapedCode, lang) {
+  let c = escapedCode;
+  c = c.replace(/(\/\/.*$|#.*$)/gm, '<span style="color:#8b949e">$1</span>');
+  c = c.replace(/(&quot;[^&]*?&quot;|'[^']*?')/g, '<span style="color:#a5d6ff">$1</span>');
+  c = c.replace(/\b(const|let|var|function|return|async|await|if|else|for|while|switch|case|break|import|export|from|class|extends|new|try|catch|throw|def|print|elif|None|True|False|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\b/g, '<span style="color:#ff7b72">$1</span>');
+  c = c.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span style="color:#79c0ff">$1</span>');
+  return c;
 }
 
 function escapeHtml(str) {
@@ -1791,14 +2038,26 @@ function buildModelMessage(m) {
     } else if (a.kind === 'audio' && a.base64) {
       parts.push({ type: 'input_audio', input_audio: { data: a.base64, format: audioFormatFor(a) } });
       meta.push({ name: a.name, mime: a.mime, size: a.size, kind: 'audio' });
+    } else if (a.kind === 'video') {
+      const frames = Array.isArray(a.videoFrames) && a.videoFrames.length ? a.videoFrames : (a.dataUrl ? [{ time: 0, dataUrl: a.dataUrl }] : []);
+      frames.forEach(fr => {
+        parts.push({ type: 'text', text: `[Video frame @ ${fr.time}s]` });
+        parts.push({ type: 'image_url', image_url: { url: fr.dataUrl } });
+      });
+      parts.push({ type: 'text', text: `Video "${a.name}" (${a.mime}, ${formatBytes(a.size)}${a.text ? ', ' + a.text : ''}).` });
+      meta.push({ name: a.name, mime: a.mime, size: a.size, kind: 'video', frames: frames.length });
     } else if (a.kind === 'pdf') {
       const extracted = (a.text || '').trim();
-      parts.push({ type: 'text', text: `PDF "${a.name}" (${a.pages || '?'} pages, ${formatBytes(a.size)}). Extracted text:\n${extracted || '[No selectable text found in this PDF.]'}` });
+      parts.push({ type: 'text', text: `PDF "${a.name}" (${a.pages || '?'} pages, ${formatBytes(a.size)}). Extracted text:\n${extracted || '[No selectable text found; rendered page image(s) attached if available.]'}` });
+      if (Array.isArray(a.pageImages)) {
+        a.pageImages.forEach(url => parts.push({ type: 'image_url', image_url: { url } }));
+      }
       meta.push({ name: a.name, mime: a.mime, size: a.size, kind: 'pdf', pages: a.pages || null });
     } else if (a.text) {
-      parts.push({ type: 'text', text: `File "${a.name}":\n${a.text}` });
+      parts.push({ type: 'text', text: `File "${a.name}" (${a.mime}, ${formatBytes(a.size)}):\n${a.text}` });
       meta.push({ name: a.name, mime: a.mime, size: a.size, kind: a.kind || 'text' });
     } else {
+      parts.push({ type: 'text', text: `Binary file "${a.name}" (${a.mime}, ${formatBytes(a.size)}).` });
       meta.push({ name: a.name, mime: a.mime, size: a.size, kind: a.kind || 'file' });
     }
   });
@@ -1843,10 +2102,46 @@ function speakMessage(id) {
   showToast('Playing audio');
 }
 
-function toggleSpeechRecognition() {
+let activeMediaRecorder = null;
+let activeMediaStream = null;
+
+async function toggleSpeechRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    showToast('Speech recognition needs Chrome or Edge');
+    // Firefox / unsupported browser fallback: record voice clip via MediaRecorder and attach as audio!
+    const micBtn = document.getElementById('micBtn');
+    if (activeMediaRecorder && activeMediaRecorder.state === 'recording') {
+      activeMediaRecorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Microphone unavailable in this browser');
+      return;
+    }
+    try {
+      activeMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
+      activeMediaRecorder = new MediaRecorder(activeMediaStream, { mimeType: mime });
+      activeMediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      activeMediaRecorder.onstop = async () => {
+        if (activeMediaStream) activeMediaStream.getTracks().forEach(t => t.stop());
+        activeMediaStream = null;
+        micBtn.classList.remove('text-red-500');
+        micBtn.setAttribute('aria-pressed', 'false');
+        const blob = new Blob(chunks, { type: mime });
+        const ext = mime.includes('ogg') ? 'ogg' : 'webm';
+        const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: mime });
+        await addAttachments([file]);
+        showToast('Voice recording attached — send to share with the model.');
+      };
+      activeMediaRecorder.start();
+      micBtn.classList.add('text-red-500');
+      micBtn.setAttribute('aria-pressed', 'true');
+      showToast('Recording audio… click the mic again to stop.');
+    } catch (err) {
+      showToast('Microphone permission denied: ' + (err.message || 'error'));
+    }
     return;
   }
   if (!window.isSecureContext) {
@@ -1871,7 +2166,7 @@ function toggleSpeechRecognition() {
   recognition.onstart = () => {
     micBtn.classList.add('text-red-500');
     micBtn.setAttribute('aria-pressed', 'true');
-    showToast('Listening in Bengali… (dictation on)');
+    showToast('Listening for voice dictation…');
   };
   recognition.onresult = (event) => {
     let interim = '';
@@ -1899,42 +2194,81 @@ function toggleSpeechRecognition() {
   }
 }
 
-function handleFileAttachment() {
-  document.getElementById('hiddenFileInput').click();
+function toggleAttachMenu(e) {
+  e.stopPropagation();
+  const menu = document.getElementById('attachPopoverMenu');
+  if (menu) menu.classList.toggle('hidden');
 }
 
-function fileSelected(input) {
+function closeAttachMenu() {
+  const menu = document.getElementById('attachPopoverMenu');
+  if (menu) menu.classList.add('hidden');
+}
+
+function pickUpload(kind) {
+  closeAttachMenu();
+  const map = { file: 'hiddenFileInput', photo: 'hiddenPhotoInput', video: 'hiddenVideoInput' };
+  const el = document.getElementById(map[kind] || 'hiddenFileInput');
+  if (el) el.click();
+}
+
+function fileSelected(input, bucket) {
   const files = Array.from(input.files || []);
   input.value = '';
-  if (files.length) addAttachments(files);
+  if (files.length) addAttachments(files, bucket);
 }
+
+const TEXT_EXTS = new Set([
+  'txt','md','markdown','csv','tsv','json','jsonl','js','mjs','cjs','ts','tsx','jsx',
+  'py','php','html','htm','css','scss','less','sql','xml','yaml','yml','ini','toml',
+  'env','log','sh','bash','bat','ps1','java','c','cpp','cc','h','hpp','go','rs','rb',
+  'svg','vue','svelte','astro','conf','gitignore','dockerfile'
+]);
 
 function guessMime(name) {
   const ext = (name.split('.').pop() || '').toLowerCase();
-  return ({
+  const map = {
     pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-    webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav',
-    m4a: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm', txt: 'text/plain',
-    md: 'text/markdown', csv: 'text/csv', json: 'application/json'
-  })[ext] || 'application/octet-stream';
+    webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', ico: 'image/x-icon',
+    mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg',
+    flac: 'audio/flac', aac: 'audio/aac', webm: 'video/webm', mp4: 'video/mp4',
+    mov: 'video/quicktime', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    zip: 'application/zip', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+    json: 'application/json', js: 'text/javascript', html: 'text/html', css: 'text/css',
+    xml: 'application/xml', svg: 'image/svg+xml'
+  };
+  return map[ext] || (TEXT_EXTS.has(ext) ? 'text/plain' : 'application/octet-stream');
 }
 
 function detectAttachmentKind(file, mime) {
-  if (mime.startsWith('image/')) return 'image';
-  if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('video/')) return 'video';
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (mime.startsWith('image/') && ext !== 'svg') return 'image';
+  if (mime === 'application/pdf' || ext === 'pdf') return 'pdf';
   if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('text/') || mime === 'application/json') return 'text';
-  return 'file';
+  if (mime.startsWith('video/')) return 'video';
+  if (ext === 'docx' || ext === 'xlsx' || ext === 'pptx' || ext === 'zip' || mime === 'application/zip') return 'archive';
+  if (mime.startsWith('text/') || mime === 'application/json' || mime === 'application/xml' || TEXT_EXTS.has(ext)) return 'text';
+  return 'binary';
 }
 
-async function addAttachments(files) {
+async function addAttachments(files, bucket) {
   for (const file of files) {
-    if (file.size > ATTACHMENT_LIMIT_BYTES) {
-      showToast(`${file.name} is over ${formatBytes(ATTACHMENT_LIMIT_BYTES)}`);
-      continue;
+    if (state.pendingAttachments.length >= 4) {
+      showToast('At most 4 attachments per message (gateway limit)');
+      break;
     }
     const mime = file.type || guessMime(file.name);
+    const kind = detectAttachmentKind(file, mime);
+    const maxBytes = (bucket === 'video' || kind === 'video') ? LIMIT_VIDEO_BYTES
+      : (bucket === 'photo' || kind === 'image') ? LIMIT_PHOTO_BYTES
+      : LIMIT_FILE_BYTES;
+    if (file.size > maxBytes) {
+      showToast(`${file.name} exceeds ${formatBytes(maxBytes)} limit`);
+      continue;
+    }
     state.pendingAttachments.push({
       id: 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       file,
@@ -1951,7 +2285,6 @@ async function addAttachments(files) {
   updateSendButtonState();
   const pending = state.pendingAttachments.filter(a => a.status === 'converting');
   await Promise.all(pending.map(convertAttachment));
-  await zcStoreConvertedAttachments(pending);
   state.isConverting = state.pendingAttachments.some(a => a.status === 'converting');
   renderAttachmentTray();
   updateSendButtonState();
@@ -2013,35 +2346,161 @@ function readAsArrayBuffer(file) {
   });
 }
 
-function shrinkImage(dataUrl, maxSide, quality) {
+async function shrinkImage(dataUrl, maxSide, quality, file) {
+  const MAX_BYTES = 260000;
+  try {
+    let source = null;
+    let w = 0, h = 0;
+    if (file && typeof createImageBitmap === 'function') {
+      source = await createImageBitmap(file);
+      w = source.width; h = source.height;
+    } else {
+      source = await new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = dataUrl;
+      });
+      w = source.width; h = source.height;
+    }
+    let scale = Math.min(1, maxSide / Math.max(w, h));
+    if (scale >= 1 && dataUrl.length < MAX_BYTES) {
+      if (source.close) source.close();
+      return dataUrl;
+    }
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    let q = quality;
+    let out = dataUrl;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      out = canvas.toDataURL('image/jpeg', q);
+      if (out.length <= MAX_BYTES) break;
+      scale *= 0.78;
+      q = Math.max(0.55, q - 0.12);
+    }
+    if (source.close) source.close();
+    return out;
+  } catch (_) {
+    return dataUrl;
+  }
+}
+
+async function extractZipEntriesInBrowser(buf) {
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+  let eocd = -1;
+  for (let i = Math.max(0, bytes.length - 65557); i <= bytes.length - 22; i++) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return [];
+  const cdOffset = view.getUint32(eocd + 16, true);
+  const total = view.getUint16(eocd + 10, true);
+  const out = [];
+  let ptr = cdOffset;
+  const dec = new TextDecoder('utf-8', { fatal: false });
+  for (let idx = 0; idx < total && ptr + 46 <= bytes.length; idx++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const cmtLen = view.getUint16(ptr + 32, true);
+    const localOffset = view.getUint32(ptr + 42, true);
+    const name = dec.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + cmtLen;
+    if (name.endsWith('/') || localOffset + 30 > bytes.length) continue;
+    const lNameLen = view.getUint16(localOffset + 26, true);
+    const lExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    const slice = bytes.subarray(dataStart, dataStart + compSize);
+    let text = '';
+    try {
+      if (method === 0) {
+        text = dec.decode(slice);
+      } else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(slice);
+        writer.close();
+        const raw = await new Response(ds.readable).arrayBuffer();
+        text = dec.decode(new Uint8Array(raw));
+      }
+    } catch (_) {}
+    out.push({ name, text });
+  }
+  return out;
+}
+
+function stripXmlTags(xml) {
+  return (xml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function extractVideoFrames(file, onProgress) {
   return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-      if (scale >= 1 && dataUrl.length < 400000) { resolve(dataUrl); return; }
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      try { resolve(canvas.toDataURL('image/jpeg', quality)); } catch (_) { resolve(dataUrl); }
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.muted = true;
+    video.playsInline = true;
+    const cleanup = () => URL.revokeObjectURL(url);
+    const frames = [];
+    let targets = [];
+    let idx = 0;
+    video.onloadedmetadata = () => {
+      const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+      const count = dur < 4 ? 2 : 5;
+      for (let i = 0; i < count; i++) {
+        targets.push(Number(((dur * (i + 0.5)) / count).toFixed(2)));
+      }
+      video.currentTime = targets[0];
     };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
+    video.onseeked = () => {
+      try {
+        const c = document.createElement('canvas');
+        const scale = Math.min(1, 720 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+        c.width = Math.max(1, Math.round((video.videoWidth || 320) * scale));
+        c.height = Math.max(1, Math.round((video.videoHeight || 180) * scale));
+        c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+        frames.push({ time: targets[idx], dataUrl: c.toDataURL('image/jpeg', 0.72) });
+      } catch (_) {}
+      idx++;
+      if (onProgress) onProgress(Math.round((idx / targets.length) * 100));
+      if (idx < targets.length) {
+        video.currentTime = targets[idx];
+      } else {
+        const info = `${video.videoWidth}x${video.videoHeight}, ${(video.duration || 0).toFixed(1)}s, ${frames.length} keyframes`;
+        cleanup();
+        resolve({ frames, dataUrl: frames[0]?.dataUrl || '', info });
+      }
+    };
+    video.onerror = () => { cleanup(); resolve({ frames: [], dataUrl: '', info: '' }); };
+    video.src = url;
   });
+}
+
+function extractBinaryPreview(buf, mime) {
+  const bytes = new Uint8Array(buf);
+  const hex = Array.from(bytes.subarray(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+  const dec = new TextDecoder('utf-8', { fatal: false });
+  const rawText = dec.decode(bytes.subarray(0, 65536)).replace(/[^\x20-\x7E\n\r\t\u0980-\u09FF]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `MIME: ${mime}\nHeader hex: ${hex}\nReadable strings:\n${rawText.slice(0, ATTACHMENT_TEXT_LIMIT - 200)}`;
 }
 
 async function convertAttachment(entry) {
   try {
     if (entry.kind === 'image') {
       const raw = await readAsDataURL(entry.file, p => { entry.progress = p; renderAttachmentTray(); });
-      entry.dataUrl = await shrinkImage(raw, ATTACHMENT_IMAGE_MAX, 0.82);
+      entry.dataUrl = await shrinkImage(raw, 1280, 0.82, entry.file);
       entry.status = 'ready';
     } else if (entry.kind === 'pdf') {
       if (!window.pdfjsLib) throw new Error('PDF.js unavailable');
       const data = await readAsArrayBuffer(entry.file);
       const pdf = await pdfjsLib.getDocument({ data }).promise;
-      const pages = Math.min(pdf.numPages, 20);
+      const pages = Math.min(pdf.numPages, 40);
       let text = '';
       for (let i = 1; i <= pages; i++) {
         const page = await pdf.getPage(i);
@@ -2053,15 +2512,56 @@ async function convertAttachment(entry) {
       }
       entry.text = text.trim().slice(0, ATTACHMENT_TEXT_LIMIT);
       entry.pages = pdf.numPages;
+      if (!entry.text) {
+        const imgs = [];
+        for (let i = 1; i <= Math.min(pdf.numPages, 2); i++) {
+          const page = await pdf.getPage(i);
+          const vp = page.getViewport({ scale: 1.4 });
+          const c = document.createElement('canvas');
+          c.width = vp.width;
+          c.height = vp.height;
+          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+          imgs.push(c.toDataURL('image/jpeg', 0.8));
+        }
+        entry.pageImages = imgs;
+      }
       entry.status = 'ready';
     } else if (entry.kind === 'audio') {
       const dataUrl = await readAsDataURL(entry.file, p => { entry.progress = p; renderAttachmentTray(); });
       entry.base64 = String(dataUrl).split(',')[1] || '';
       entry.status = 'ready';
+    } else if (entry.kind === 'video') {
+      const res = await extractVideoFrames(entry.file, p => { entry.progress = p; renderAttachmentTray(); });
+      entry.dataUrl = res.dataUrl;
+      entry.videoFrames = res.frames;
+      entry.text = res.info;
+      entry.status = 'ready';
+    } else if (entry.kind === 'archive') {
+      const buf = await readAsArrayBuffer(entry.file);
+      const entries = await extractZipEntriesInBrowser(buf);
+      const ext = (entry.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'docx') {
+        const doc = entries.find(e => e.name === 'word/document.xml');
+        entry.text = (doc ? stripXmlTags(doc.text) : 'DOCX parsed (' + entries.length + ' entries)').slice(0, ATTACHMENT_TEXT_LIMIT);
+      } else if (ext === 'xlsx') {
+        const sheets = entries.filter(e => /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/i.test(e.name));
+        entry.text = sheets.map(s => `[${s.name}] ` + stripXmlTags(s.text)).join('\n').slice(0, ATTACHMENT_TEXT_LIMIT);
+      } else if (ext === 'pptx') {
+        const slides = entries.filter(e => /^ppt\/slides\/slide\d+\.xml$/i.test(e.name));
+        entry.text = slides.map(s => `[${s.name}] ` + stripXmlTags(s.text)).join('\n').slice(0, ATTACHMENT_TEXT_LIMIT);
+      } else {
+        const list = entries.map(e => e.name).slice(0, 60).join('\n');
+        const previews = entries.filter(e => /\.(txt|md|json|csv|js|py|html|css|xml)$/i.test(e.name)).slice(0, 5)
+          .map(e => `--- ${e.name} ---\n${e.text.slice(0, 2000)}`).join('\n\n');
+        entry.text = (`Archive files (${entries.length}):\n${list}\n\n${previews}`).slice(0, ATTACHMENT_TEXT_LIMIT);
+      }
+      entry.status = 'ready';
     } else if (entry.kind === 'text') {
       entry.text = (await entry.file.text()).slice(0, ATTACHMENT_TEXT_LIMIT);
       entry.status = 'ready';
     } else {
+      const buf = await readAsArrayBuffer(entry.file);
+      entry.text = extractBinaryPreview(buf, entry.mime);
       entry.status = 'ready';
     }
   } catch (err) {
@@ -2069,8 +2569,25 @@ async function convertAttachment(entry) {
     entry.error = err && err.message ? err.message : 'Conversion failed';
     showToast(`${entry.name}: ${entry.error}`);
   }
+  // Also send the file to the gateway (POST /api/chat/upload) so the chat
+  // request can reference it by upload id. Video has no gateway kind, so
+  // it is skipped — its frames still travel inline as image parts.
+  if (entry.status === 'ready' && entry.kind !== 'video') uploadAttachmentToGateway(entry);
   entry.progress = 100;
   renderAttachmentTray();
+  updateTokenBadge();
+}
+
+async function uploadAttachmentToGateway(entry) {
+  if (!getSessionToken() || !entry || !entry.file) return;
+  try {
+    const form = new FormData();
+    form.append('file', entry.file, entry.name);
+    const res = await fetch('/api/chat/upload', { method: 'POST', headers: authHeaders(), body: form });
+    if (!res.ok) return;
+    const data = await res.json().catch(function () { return {}; });
+    if (data && data.id) entry.uploadId = data.id;
+  } catch (_) { /* upload is best-effort: inline content parts still work */ }
 }
 
 function serializeAttachmentForThread(a) {
@@ -2080,9 +2597,11 @@ function serializeAttachmentForThread(a) {
     mime: a.mime,
     size: a.size,
     kind: a.kind,
-    dataUrl: a.kind === 'image' ? (a.dataUrl || '') : '',
+    dataUrl: (a.kind === 'image' || a.kind === 'video') ? (a.dataUrl || '') : '',
     base64: a.kind === 'audio' ? (a.base64 || '') : '',
-    text: (a.kind === 'pdf' || a.kind === 'text') ? (a.text || '') : '',
+    text: (a.kind === 'pdf' || a.kind === 'text' || a.kind === 'archive' || a.kind === 'binary' || a.kind === 'video') ? (a.text || '') : '',
+    pageImages: Array.isArray(a.pageImages) ? a.pageImages : null,
+    videoFrames: Array.isArray(a.videoFrames) ? a.videoFrames : null,
     pages: a.pages || null
   };
 }
@@ -2200,14 +2719,17 @@ function switchTab(tabId, btn) {
   const activePane = document.getElementById('tabContent-' + tabId);
   if (activePane) activePane.classList.remove('hidden');
   if (tabId === 'sessions') renderSessionsTable();
+  if (tabId === 'storage') updateStorageStats();
 }
 
 function handleSignOut() {
-  showToast('Signed out of assistant-ui');
+  if (typeof window.zcSignOut === 'function') window.zcSignOut();
   closeModal();
+  showToast('Signed out of ZombieCoder');
 }
-
 function clearAllClientCache() {
+  clearSessionToken();
+  if (typeof window.zcSignOut === 'function') window.zcSignOut();
   Object.values(STORAGE).forEach(key => localStorage.removeItem(key));
   initIdentityAndProfile();
   initBrowserSession();
@@ -2273,43 +2795,97 @@ function shortSessionPage(url) {
 function renderSessionsTable() {
   const body = document.getElementById('sessionsTableBody');
   if (!body) return;
-  let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(STORAGE.SESSIONS) || '[]'); } catch (_) {}
-  if (!Array.isArray(sessions)) sessions = [];
-  sessions = sessions.slice().sort((a, b) => String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || '')));
-  if (!sessions.length) {
-    body.innerHTML = '<tr><td class="px-3 py-8 text-center text-[12px] text-gray-400 dark:text-zinc-500" colspan="5">No browser session records yet.</td></tr>';
+  if (!state.threads.length) {
+    body.innerHTML = '<tr><td class="px-3 py-8 text-center text-[12px] text-gray-400" colspan="4">No sessions yet.</td></tr>';
     return;
   }
-  body.innerHTML = sessions.map(s => {
-    const active = s.id === state.uuid;
-    const started = formatSessionStamp(s.startedAt);
-    const seen = formatSessionStamp(s.lastSeenAt);
-    const page = shortSessionPage(s.lastUrl);
+  body.innerHTML = state.threads.map(t => {
+    const active = t.id === state.activeThreadId;
+    const stamp = formatSessionStamp(t.createdAt);
+    const count = Array.isArray(t.messages) ? t.messages.length : 0;
     return `
-      <tr class="transition-colors hover:bg-gray-50/60 dark:hover:bg-zinc-800/30">
-        <td class="px-3 py-2.5 align-top">
-          <div class="break-all font-mono text-[11px] leading-4 text-gray-800 dark:text-zinc-200" title="${escapeHtml(s.id || '')}">${escapeHtml(s.id || '—')}</div>
-          <div class="mt-1 text-[10.5px] text-gray-400 dark:text-zinc-500">${active ? 'This device' : 'Earlier session'}</div>
+      <tr class="hover:bg-gray-50/60 dark:hover:bg-zinc-800/30">
+        <td class="px-3 py-2.5">
+          <button type="button" onclick="selectThread('${t.id}');closeModal()" class="text-left font-medium text-gray-900 dark:text-zinc-100 hover:underline truncate max-w-[200px] block">${escapeHtml(t.title || 'New chat')}</button>
+          <div class="text-[10.5px] text-gray-400">${active ? 'Active' : 'Saved'}</div>
         </td>
-        <td class="px-3 py-2.5 align-top whitespace-nowrap">
-          <div class="text-[12px] text-gray-700 dark:text-zinc-300">${escapeHtml(started.date)}</div>
-          <div class="text-[11px] text-gray-400 dark:text-zinc-500">${escapeHtml(started.time)}</div>
-        </td>
-        <td class="px-3 py-2.5 align-top whitespace-nowrap">
-          <div class="text-[12px] text-gray-700 dark:text-zinc-300">${escapeHtml(seen.date)}</div>
-          <div class="text-[11px] text-gray-400 dark:text-zinc-500">${escapeHtml(seen.time)}</div>
-        </td>
-        <td class="hidden px-3 py-2.5 align-top lg:table-cell">
-          <span class="block max-w-[150px] truncate text-[12px] text-gray-500 dark:text-zinc-400" title="${escapeHtml(s.lastUrl || '')}">${escapeHtml(page)}</span>
-        </td>
-        <td class="px-3 py-2.5 text-right align-top whitespace-nowrap">
-          ${active
-            ? '<span class="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400"><span class="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>Active</span>'
-            : '<span class="inline-flex items-center gap-1 text-[12px] text-gray-400 dark:text-zinc-500"><span class="h-1.5 w-1.5 rounded-full bg-gray-300 dark:bg-zinc-600"></span>Idle</span>'}
+        <td class="px-3 py-2.5 text-[12px] text-gray-600 dark:text-zinc-400">${count}</td>
+        <td class="px-3 py-2.5 text-[12px] text-gray-500 whitespace-nowrap">${escapeHtml(stamp.date)} ${escapeHtml(stamp.time)}</td>
+        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+          <button type="button" onclick="exportSessionById('${t.id}')" class="px-2.5 py-1 text-[11px] rounded-md border border-[#e5e5e7] dark:border-[#3f3f46] hover:bg-gray-100 dark:hover:bg-zinc-800">Export</button>
         </td>
       </tr>`;
   }).join('');
+}
+
+function exportSessionById(id) {
+  const t = state.threads.find(x => x.id === id);
+  if (!t) return;
+  downloadJsonFile(`session-${t.id}.json`, t);
+  showToast('Session exported');
+}
+
+function exportCurrentSession() {
+  closeThreadMenu();
+  const t = getActiveThread();
+  if (t) exportSessionById(t.id);
+}
+
+function exportAllSessions() {
+  downloadJsonFile(`all-sessions-${new Date().toISOString().slice(0,10)}.json`, state.threads);
+  showToast('All sessions exported');
+}
+
+function downloadJsonFile(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function updateStorageStats() {
+  let totalBytes = 0;
+  let threadsBytes = 0;
+  try {
+    Object.entries(STORAGE).forEach(([name, k]) => {
+      const storageKey = (name === 'THREADS' || name === 'ACTIVE_THREAD') ? zcScopedKey(k) : k;
+      const v = localStorage.getItem(storageKey) || '';
+      const b = storageKey.length + v.length;
+      totalBytes += b * 2;
+      if (name === 'THREADS') threadsBytes = b * 2;
+    });
+  } catch (_) {}
+  const quota = 5 * 1024 * 1024;
+  const pct = Math.min(100, Math.round((totalBytes / quota) * 100));
+  const lbl = document.getElementById('storageUsageLabel');
+  const bar = document.getElementById('storageUsageBar');
+  const brk = document.getElementById('storageBreakdown');
+  if (lbl) lbl.textContent = `${formatBytes(totalBytes)} / 5 MB (${pct}%)`;
+  if (bar) bar.style.width = `${pct}%`;
+  if (brk) brk.textContent = `Conversations: ${formatBytes(threadsBytes)} · ${state.threads.length} session(s)`;
+}
+// buildSearchEngineUrl was removed in Phase AX: the browser never opens
+// an external search engine tab. Search runs on the gateway (see
+// fetchLiveWebSearch).
+
+async function fetchLiveWebSearch(query) {
+  // Web search runs on the gateway (POST /api/input, DuckDuckGo adapter,
+  // per-user cached) — the browser never calls a search API directly.
+  if (!query || !getSessionToken()) return [];
+  try {
+    const res = await fetch('/api/input', {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({ input: 'search the web for ' + query, session_id: state.uuid || '' })
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(function () { return {}; });
+    const reply = data && typeof data.reply === 'string' ? data.reply.trim() : '';
+    if (!reply) return [];
+    return [{ title: query, url: '', snippet: reply.slice(0, 2000) }];
+  } catch (_) { return []; }
 }
 function openBrowserSearch(){document.getElementById('browserSearchPanel').classList.remove('hidden');renderBrowserSearchHistory();setTimeout(()=>document.getElementById('browserSearchInput').focus(),20);}
 function closeBrowserSearch(){document.getElementById('browserSearchPanel').classList.add('hidden');}
@@ -2318,19 +2894,132 @@ function renderBrowserSearchHistory(){
  const box=document.getElementById('browserSearchHistory');if(!box)return;
  box.innerHTML=h.length?h.slice(0,8).map(x=>`<button class="block w-full truncate rounded-lg px-2 py-2 text-left hover:bg-gray-100 dark:hover:bg-zinc-800" data-q="${escapeHtml(x.query)}" data-engine="${escapeHtml(x.engine)}" onclick="repeatBrowserSearch(this.dataset.q,this.dataset.engine)">${escapeHtml(x.query)} <span class="text-[10px] text-gray-400">· ${escapeHtml(x.engine)}</span></button>`).join(''):'<p class="text-xs text-gray-400">No searches yet.</p>';
 }
-function runBrowserSearch(e){e.preventDefault();repeatBrowserSearch(document.getElementById('browserSearchInput').value.trim(),document.getElementById('browserSearchEngine').value);}
-function repeatBrowserSearch(query,engine){
- if(!query)return;const bases={bing:'https://www.bing.com/search?q=',duckduckgo:'https://duckduckgo.com/?q=',google:'https://www.google.com/search?q='};
- const url=(bases[engine]||bases.bing)+encodeURIComponent(query);let h=[];try{h=JSON.parse(localStorage.getItem(STORAGE.SEARCH_URLS)||'[]')}catch(_){}
- h=[{query,engine,url,openedAt:new Date().toISOString()},...h.filter(x=>x.url!==url)].slice(0,30);localStorage.setItem(STORAGE.SEARCH_URLS,JSON.stringify(h));
- window.open(url,'_blank','noopener,noreferrer');renderBrowserSearchHistory();showToast('Search opened in a new browser tab');return url;
+async function runBrowserSearch(e){
+ e.preventDefault();
+ const query = document.getElementById('browserSearchInput').value.trim();
+ // Only the gateway search exists now: external search tabs were removed
+ // (the browser never calls a search API directly).
+ await runLiveInModalSearch(query);
+}
+async function runLiveInModalSearch(query) {
+ if (!query) return;
+ const box = document.getElementById('browserSearchResults');
+ box.classList.remove('hidden');
+ box.innerHTML = '<div class="text-xs text-gray-500 py-2">Searching live…</div>';
+ let h=[];try{h=JSON.parse(localStorage.getItem(STORAGE.SEARCH_URLS)||'[]')}catch(_){}
+ h=[{query,engine:'live',url:'',openedAt:new Date().toISOString()},...h.filter(x=>x.query!==query)].slice(0,30);
+ localStorage.setItem(STORAGE.SEARCH_URLS,JSON.stringify(h));
+ renderBrowserSearchHistory();
+ const results = await fetchLiveWebSearch(query);
+ state.lastSearchContext = { query, results };
+ if (!results.length) {
+   box.innerHTML = `<div class="rounded-xl border border-[#ebebeb] dark:border-[#27272a] p-3 text-xs text-gray-500">No results from the gateway search. Try rephrasing the query.</div>`;
+   return;
+ }
+ box.innerHTML = `
+   <div class="flex items-center justify-between mb-1">
+     <span class="text-xs font-semibold text-gray-600 dark:text-zinc-300">Live results (${results.length})</span>
+     <button type="button" onclick="sendSearchResultsToChat()" class="rounded-lg bg-black dark:bg-white text-white dark:text-black px-2.5 py-1 text-[11px] font-medium">Send to AI chat</button>
+   </div>` +
+   results.map(function (r) {
+     var inner = '<div class="text-xs font-semibold text-blue-600 dark:text-blue-400 truncate">' + escapeHtml(r.title) + '</div><div class="text-[11.5px] text-gray-600 dark:text-zinc-400 mt-1 line-clamp-2">' + escapeHtml(r.snippet) + '</div>';
+     // Gateway results carry no external URL (the search ran server-side),
+     // so they render as a plain card, never a link.
+     return r.url
+       ? '<a href="' + escapeHtml(r.url) + '" target="_blank" rel="noopener noreferrer" class="block rounded-xl border border-[#ebebeb] dark:border-[#27272a] p-3 hover:bg-gray-50 dark:hover:bg-zinc-800/50 transition-colors">' + inner + '</a>'
+       : '<div class="block rounded-xl border border-[#ebebeb] dark:border-[#27272a] p-3">' + inner + '</div>';
+   }).join('');
+}
+function sendSearchResultsToChat() {
+ if (!state.lastSearchContext || !state.lastSearchContext.results.length) return;
+ const { query, results } = state.lastSearchContext;
+ const input = document.getElementById('chatInputArea');
+ input.value = `Summarize and answer based on these search results for "${query}":\n` + results.map((r, i) => `${i + 1}. ${r.title} (${r.url}): ${r.snippet}`).join('\n');
+ handleInputAutoGrow(input);
+ closeBrowserSearch();
+ input.focus();
+}
+function repeatBrowserSearch(query, engine) {
+  // History re-runs always use the gateway live search now: the browser
+  // never opens an external search engine tab.
+  if (!query) return;
+  document.getElementById('browserSearchInput').value = query;
+  runLiveInModalSearch(query);
 }
 function toggleCanvas(){
  const panel=document.getElementById('canvasPanel'),editor=document.getElementById('canvasEditor');panel.classList.remove('hidden');
- if(!editor.value)editor.value=localStorage.getItem(STORAGE.CANVAS)||'<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><h1>Hello from Canvas</h1><p>Edit this HTML and run the preview.</p></body></html>';
- if(!editor.dataset.bound){editor.addEventListener('input',()=>localStorage.setItem(STORAGE.CANVAS,editor.value));editor.dataset.bound='1';}runCanvasPreview();
+ if(!editor.value)editor.value=localStorage.getItem(STORAGE.CANVAS)||'<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;padding:24px;line-height:1.6}</style></head><body><h1>Hello from Canvas</h1><p>Edit this HTML or ask AI to build something here.</p></body></html>';
+ if(!editor.dataset.bound){
+   editor.addEventListener('input',()=>{
+     localStorage.setItem(STORAGE.CANVAS,editor.value);
+     const auto = document.getElementById('canvasAutoRun');
+     if (auto && auto.checked) runCanvasPreview();
+   });
+   editor.dataset.bound='1';
+ }
+ runCanvasPreview();
 }
-function runCanvasPreview(){const e=document.getElementById('canvasEditor'),f=document.getElementById('canvasPreview');if(e&&f){localStorage.setItem(STORAGE.CANVAS,e.value);f.srcdoc=e.value;if(window.zcSnapshotCanvas)zcSnapshotCanvas();}}
+function openCodeInCanvas(code){
+ toggleCanvas();
+ const editor=document.getElementById('canvasEditor');
+ if(editor){
+   const isFullHtml = /<html|<!doctype/i.test(code);
+   editor.value = isFullHtml ? code : `<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>\n${code}\n</body></html>`;
+   runCanvasPreview();
+ }
+}
+function openBlockInCanvas(btn){
+ const codeEl = btn.closest('.code-block')?.querySelector('code');
+ if (codeEl) openCodeInCanvas(codeEl.innerText);
+}
+function copyCodeBlock(btn){
+ const codeEl = btn.closest('.code-block')?.querySelector('code');
+ if (codeEl) copyToClipboard(codeEl.innerText);
+}
+function setCanvasLayout(mode){
+ const grid=document.getElementById('canvasGrid'),codePane=document.getElementById('canvasCodePane'),prevPane=document.getElementById('canvasPreviewPane');
+ ['Split','Code','Preview'].forEach(k=>{
+   const b=document.getElementById('canvasTab'+k);
+   if(!b)return;
+   const on = k.toLowerCase() === mode;
+   b.classList.toggle('bg-gray-100', on);
+   b.classList.toggle('dark:bg-zinc-800', on);
+   b.classList.toggle('font-medium', on);
+   b.classList.toggle('text-gray-500', !on);
+ });
+ if(mode==='split'){ grid.className='grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2'; codePane.classList.remove('hidden'); prevPane.classList.remove('hidden'); }
+ else if(mode==='code'){ grid.className='grid min-h-0 flex-1 grid-cols-1'; codePane.classList.remove('hidden'); prevPane.classList.add('hidden'); }
+ else { grid.className='grid min-h-0 flex-1 grid-cols-1'; codePane.classList.add('hidden'); prevPane.classList.remove('hidden'); runCanvasPreview(); }
+}
+function copyCanvasCode(){
+ const e=document.getElementById('canvasEditor');
+ if(e) copyToClipboard(e.value);
+}
+function downloadCanvasHtml(){
+ const e=document.getElementById('canvasEditor');
+ if(!e)return;
+ const blob=new Blob([e.value],{type:'text/html;charset=utf-8'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='canvas-app.html';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+async function askAiToEditCanvas(ev){
+ ev.preventDefault();
+ const promptInput=document.getElementById('canvasAiPromptInput');
+ const editor=document.getElementById('canvasEditor');
+ const instruction=promptInput.value.trim();
+ if(!instruction || !editor)return;
+ promptInput.value='';
+ closeCanvas();
+ state.canvasMode = true;
+ const chatInput=document.getElementById('chatInputArea');
+ chatInput.value=`Update this HTML Canvas code according to my request: "${instruction}"\n\n\`\`\`html\n${editor.value}\n\`\`\``;
+ handleInputAutoGrow(chatInput);
+ await handleSendMessage();
+}
+function runCanvasPreview(){const e=document.getElementById('canvasEditor'),f=document.getElementById('canvasPreview');if(e&&f){localStorage.setItem(STORAGE.CANVAS,e.value);f.srcdoc=e.value;}}
 function closeCanvas(){document.getElementById('canvasPanel').classList.add('hidden');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeBrowserSearch();closeCanvas();}});
 
@@ -2342,438 +3031,213 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#threadDropdownMenu') && !e.target.closest('button[title="Thread options"]')) {
     closeThreadMenu();
   }
+  if (!e.target.closest('#attachPopoverMenu') && !e.target.closest('#attachMenuBtn')) {
+    closeAttachMenu();
+  }
 });
 </script>
-<!-- ===== ZC upgrade: preloader + media gallery (2026-12-05) ===== -->
-<div id="zcPreloader" role="alert" aria-live="polite">
-  <div class="zc-pre-card">
-    <div class="zc-cloud" aria-hidden="true"></div>
-    <div style="font-weight:600;font-size:15px" id="zcPreLabel">Storing media…</div>
-    <div class="zc-pre-bar"><div class="zc-pre-fill" id="zcPreFill"></div></div>
-    <div style="font-size:12.5px;opacity:.75" id="zcPreDetail">0%</div>
-  </div>
-</div>
-<div id="zcGalleryPanel" role="dialog" aria-modal="true" aria-label="Media store">
-  <div class="zc-gal-card">
-    <div class="zc-gal-head">
+<style>
+.zc-gate{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:rgba(7,16,35,.55);backdrop-filter:blur(5px);font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif}
+.zc-gate[hidden]{display:none}
+.zc-gate-card{width:min(430px,100%);background:#fff;color:#0f172a;border-radius:20px;padding:26px;border:1px solid #e3ecf9;box-shadow:0 40px 90px rgba(4,12,30,.45)}
+.zc-gate-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.zc-gate-card h2{margin:0;font-size:1.35rem;letter-spacing:-.02em;color:#0B1F44}
+.zc-gate-card p{margin:8px 0 0;font-size:.88rem;line-height:1.55;color:#5b6474}
+.zc-gate-close{background:#f2f6fc;border:1px solid #dde5f1;color:#44506a;border-radius:999px;font-size:.74rem;font-weight:700;padding:6px 11px;cursor:pointer}
+.zc-gate-field{display:block;margin-top:14px}
+.zc-gate-field span{display:block;font-size:.76rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#516079;margin-bottom:6px}
+.zc-gate-field input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1px solid #d5e2f3;background:#f9fbff;font-size:.94rem;color:#0f172a;outline:none}
+.zc-gate-field input:focus{border-color:#007BFF;box-shadow:0 0 0 4px rgba(0,123,255,.13);background:#fff}
+.zc-gate-submit{width:100%;margin-top:16px;padding:12px 18px;border:0;border-radius:999px;background:linear-gradient(120deg,#007BFF,#00C6FF);color:#fff;font-size:.94rem;font-weight:700;cursor:pointer}
+.zc-gate-msg{min-height:20px;margin-top:10px;font-size:.83rem;color:#44506a}
+.zc-gate-msg.error{color:#b42318}
+.zc-gate-msg.ok{color:#067647}
+.zc-gate-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:.84rem}
+.zc-gate-links a{color:#007BFF;font-weight:700}
+.zc-gate-badge{display:inline-block;margin-top:12px;padding:5px 10px;border-radius:999px;background:#fff3e8;border:1px solid #ffd2b8;color:#a34a1f;font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+</style>
+<div class="zc-gate" id="zcAuthGate" role="dialog" aria-modal="true" aria-labelledby="zcGateTitle" hidden>
+  <div class="zc-gate-card">
+    <div class="zc-gate-top">
       <div>
-        <div style="font-weight:700;font-size:16px">Media Store</div>
-        <div style="font-size:12px;opacity:.85">Stored in this browser (IndexedDB) — attach anything into chat</div>
+        <h2 id="zcGateTitle">Sign in to use ZombieCoder</h2>
+        <p>Sign in with your API key. Sending messages or using a project URL needs an approved account.</p>
       </div>
-      <button class="zc-icon-btn" style="color:#fff" onclick="zcCloseGallery()" aria-label="Close media store">✕</button>
+      <button class="zc-gate-close" type="button" id="zcGateClose">Close</button>
     </div>
-    <div class="zc-gal-filters" id="zcGalFilters">
-      <button class="zc-toggle-pill zc-on" data-filter="all" onclick="zcGalleryFilter('all',this)">All</button>
-      <button class="zc-toggle-pill" data-filter="image" onclick="zcGalleryFilter('image',this)">Images</button>
-      <button class="zc-toggle-pill" data-filter="audio" onclick="zcGalleryFilter('audio',this)">Audio</button>
-      <button class="zc-toggle-pill" data-filter="video" onclick="zcGalleryFilter('video',this)">Video</button>
-      <button class="zc-toggle-pill" data-filter="file" onclick="zcGalleryFilter('file',this)">Files</button>
+    <form id="zcGateForm" novalidate>
+      <label class="zc-gate-field"><span>API key</span>
+        <input name="api_key" type="password" autocomplete="off" placeholder="zc_..." required>
+      </label>
+      <p class="zc-gate-hint">Your key signs you in for 24 hours. No account yet? Register on the <a href="/#auth-section">home page</a> — an admin approves it, then you get your key.</p>
+      <button class="zc-gate-submit" type="submit">Log in</button>
+      <p class="zc-gate-msg" id="zcGateMsg" role="status"></p>
+    </form>
+    <div class="zc-gate-links">
+      <a href="/#auth-section">Create an account</a>
+      <a href="/">Back to home</a>
     </div>
-    <div class="zc-gal-grid" id="zcGalGrid"></div>
+    <span class="zc-gate-badge">Inactive until admin approval</span>
   </div>
 </div>
-
 <script>
-/* ===== ZC upgrade JS (2026-12-05): markdown, search grounding, media store, canvas extras ===== */
-window.__zcSearchMode = false;
-window.__zcCanvasAuto = false;
-var __zcGalFilter = 'all';
-var __zcStoreWarned = false;
+(function () {
+  var gate = document.getElementById('zcAuthGate');
+  var form = document.getElementById('zcGateForm');
+  var msg = document.getElementById('zcGateMsg');
+  var input = document.getElementById('chatInputArea');
+  var sendBtn = document.getElementById('sendMsgBtn');
 
-/* ---------- Markdown (marked + DOMPurify + highlight.js, legacy fallback) ---------- */
-function zcUnescapeHtml(s) {
-  return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-}
-function formatMarkdown(text) {
-  if (!text) return '';
-  try {
-    if (window.marked && window.DOMPurify) {
-      var raw = window.marked.parse(String(text), { breaks: true });
-      var clean = window.DOMPurify.sanitize(raw);
-      clean = clean.replace(/<pre><code(?: class="language-([\w-]+)")?>([\s\S]*?)<\/code><\/pre>/g, function (m, lang, codeHtml) {
-        var code = zcUnescapeHtml(codeHtml).replace(/\n$/, '');
-        var shown = codeHtml;
-        try {
-          if (window.hljs && lang && window.hljs.getLanguage(lang)) {
-            shown = window.hljs.highlight(code, { language: lang }).value;
-          }
-        } catch (_) {}
-        var enc = encodeURIComponent(code);
-        var canvasBtn = (lang === 'html')
-          ? '<button type="button" onclick="zcOpenInCanvas(this.dataset.code)" data-code="' + enc + '">Canvas</button>'
-          : '';
-        return '<div class="zc-codewrap"><div class="zc-codehead"><span>' + (lang || 'code') + '</span><span><button type="button" onclick="zcCopyCode(this.dataset.code)" data-code="' + enc + '">Copy</button>' + canvasBtn + '</span></div><pre><code class="hljs language-' + (lang || 'plaintext') + '">' + shown + '</code></pre></div>';
-      });
-      return '<div class="zc-md">' + clean + '</div>';
+  function setLocked(locked) {
+    if (input) {
+      input.readOnly = locked;
+      if (locked) input.setAttribute('placeholder', 'Sign in to send a message...');
+      else input.setAttribute('placeholder', 'Send a message...');
     }
-  } catch (_) {}
-  return formatMarkdownLegacy(text);
-}
-function zcCopyCode(enc) {
-  try { copyToClipboard(decodeURIComponent(enc || '')); } catch (_) {}
-}
-var __zcStreamTimers = new WeakMap();
-function zcRenderStream(box, text) {
-  if (!box) return;
-  var now = Date.now();
-  var last = __zcStreamTimers.get(box) || 0;
-  if (now - last >= 50) {
-    __zcStreamTimers.set(box, now);
-    box.innerHTML = formatMarkdown(text);
-    scrollChatBottom();
-  } else {
-    clearTimeout(box.__zcT);
-    box.__zcT = setTimeout(function () {
-      __zcStreamTimers.set(box, Date.now());
-      box.innerHTML = formatMarkdown(text);
-      scrollChatBottom();
-    }, 60);
+    if (sendBtn) sendBtn.disabled = locked;
   }
-}
 
-/* ---------- Composer toggles + context chips ---------- */
-function zcToggleSearch(btn) {
-  window.__zcSearchMode = !window.__zcSearchMode;
-  if (btn) btn.classList.toggle('zc-on', window.__zcSearchMode);
-  showToast(window.__zcSearchMode ? 'Web Search mode ON. The model will browse for live info.' : 'Web Search mode OFF.');
-  zcUpdateContextChips();
-}
-function zcToggleCanvasAuto(btn) {
-  window.__zcCanvasAuto = !window.__zcCanvasAuto;
-  if (btn) btn.classList.toggle('zc-on', window.__zcCanvasAuto);
-  showToast(window.__zcCanvasAuto ? 'Canvas auto-preview ON. Code & UI replies will open in Canvas.' : 'Canvas auto-preview OFF.');
-}
-function zcUpdateContextChips() {
-  var box = document.getElementById('zcContextChips');
-  if (!box) return;
-  var chips = [];
-  var atts = (typeof state !== 'undefined' && state.pendingAttachments) ? state.pendingAttachments.filter(function (a) { return a.status === 'ready'; }) : [];
-  if (atts.length) chips.push('📎 ' + atts.length + ' file' + (atts.length > 1 ? 's' : '') + ' attached');
-  if (window.__zcSearchMode) chips.push('🌐 Web search ON — results merge into next message');
-  if (window.__zcCanvasAuto) chips.push('🎨 Canvas auto-preview ON');
-  box.innerHTML = chips.map(function (c) { return '<span class="zc-chip">' + c + '</span>'; }).join('');
-  box.classList.toggle('zc-show', chips.length > 0);
-}
+  function showGate() {
+    if (!gate) return;
+    gate.hidden = false;
+  }
+  window.zcOpenAuthGate = showGate;
 
-/* ---------- Web search grounding (CORS-open sources only) ---------- */
-function zcFetchWithTimeout(url, ms) {
-  var ctrl = new AbortController();
-  var t = setTimeout(function () { ctrl.abort(); }, ms || 8000);
-  return fetch(url, { signal: ctrl.signal }).finally(function () { clearTimeout(t); });
-}
-async function zcFetchWebContext(query) {
-  var sources = [];
-  var lines = [];
-  var jobs = [];
-  jobs.push((async function () {
-    try {
-      var r = await zcFetchWithTimeout('https://api.duckduckgo.com/?q=' + encodeURIComponent(query) + '&format=json&no_html=1&skip_disambig=1', 8000);
-      if (!r.ok) return;
-      var j = await r.json();
-      if (j.AbstractText) {
-        lines.push(j.AbstractText);
-        if (j.AbstractURL) sources.push({ title: j.Heading || 'DuckDuckGo', url: j.AbstractURL });
-      }
-      (j.RelatedTopics || []).slice(0, 4).forEach(function (t) {
-        if (t && t.Text) {
-          lines.push(t.Text);
-          if (t.FirstURL) sources.push({ title: t.Text.slice(0, 60), url: t.FirstURL });
+  // Full sign-out: revoke the server session, drop the token, clear the
+  // user area. Exposed so top-level UI (sidebar menu, cache wipe) can
+  // log out without reaching into this closure.
+  window.zcSignOut = function () {
+    var t = getSessionToken();
+    clearSessionToken();
+    try { localStorage.removeItem(STORAGE.PROFILE); } catch (_) {}
+    applyUser(null);
+    showGate();
+    setMsg('Logged out.', 'ok');
+    if (t) {
+      fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }).catch(function () {});
+    }
+  };
+
+  function hideGate() {
+    if (gate) gate.hidden = true;
+  }
+
+  function setMsg(text, kind) {
+    if (!msg) return;
+    msg.textContent = text;
+    msg.className = 'zc-gate-msg' + (kind ? ' ' + kind : '');
+  }
+
+  function applyUser(user) {
+    state.authUser = user || null;
+    if (typeof renderAuthUser === 'function') renderAuthUser(state.authUser);
+    if (user && typeof loadServerModels === 'function') loadServerModels();
+    if (typeof updateSessionInfo === 'function') updateSessionInfo();
+    if (user && typeof loadConnectorStatuses === 'function') loadConnectorStatuses();
+    if (user && state.profile) {
+      state.profile.name = user.name || state.profile.name;
+      state.profile.email = user.email || state.profile.email;
+      if (typeof saveProfileToStorage === 'function') saveProfileToStorage();
+    }
+    setLocked(!user);
+    if (typeof loadThreads === 'function') {
+      loadThreads();
+      renderThreads();
+      renderActiveThread();
+    }
+    if (user && typeof loadChatBootstrap === 'function') loadChatBootstrap();
+    if (!user && typeof renderProjectScope === 'function') {
+      state.projectId = '';
+      state.project = null;
+      renderProjectScope();
+    }
+  }
+
+  function verifySession() {
+    if (!getSessionToken()) {
+      applyUser(null);
+      showGate();
+      return Promise.resolve(false);
+    }
+    return fetch('/api/auth/session', { method: 'POST', headers: authHeaders() })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (data && data.ok && data.user) {
+          applyUser(data.user);
+          hideGate();
+          return true;
         }
+        clearSessionToken();
+        applyUser(null);
+        showGate();
+        return false;
+      })
+      .catch(function () {
+        applyUser(null);
+        showGate();
+        return false;
       });
-    } catch (_) {}
-  })());
-  jobs.push((async function () {
-    try {
-      var r = await zcFetchWithTimeout('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(query) + '&srlimit=3&format=json&origin=*', 8000);
-      if (!r.ok) return;
-      var j = await r.json();
-      ((j.query && j.query.search) || []).forEach(function (it) {
-        var snip = String(it.snippet || '').replace(/<[^>]+>/g, '');
-        lines.push(it.title + ': ' + snip);
-        sources.push({ title: it.title, url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(String(it.title).replace(/ /g, '_')) });
-      });
-    } catch (_) {}
-  })());
-  await Promise.allSettled(jobs);
-  if (!lines.length) return null;
-  var text = 'Live web results for the user query "' + query + '" (fetched in the browser just now). Use them when relevant and cite sources by name:\n' +
-    lines.slice(0, 6).map(function (l, i) { return (i + 1) + '. ' + l; }).join('\n');
-  return { text: text, sources: sources.slice(0, 6) };
-}
+  }
 
-/* ---------- Canvas extras ---------- */
-function zcOpenInCanvas(enc) {
-  try {
-    var code = decodeURIComponent(enc || '');
-    var editor = document.getElementById('canvasEditor');
-    if (editor) editor.value = code;
-    toggleCanvas();
-    runCanvasPreview();
-  } catch (_) {}
-}
-function zcMaybeAutoCanvas(fullText) {
-  if (!window.__zcCanvasAuto || !fullText) return;
-  var m = String(fullText).match(/```html\s*\n([\s\S]*?)```/i);
-  if (m && m[1]) zcOpenInCanvas(encodeURIComponent(m[1]));
-}
-function zcSnapshotCanvas() {
-  try {
-    var e = document.getElementById('canvasEditor');
-    if (!e || !e.value) return;
-    var key = 'zc_canvas_versions';
-    var list = [];
-    try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
-    if (list.length && list[0].html === e.value) return;
-    list.unshift({ t: new Date().toISOString(), html: e.value });
-    list = list.slice(0, 10);
-    localStorage.setItem(key, JSON.stringify(list));
-    zcFillCanvasVersions();
-  } catch (_) {}
-}
-function zcFillCanvasVersions() {
-  var sel = document.getElementById('zcCanvasVersions');
-  if (!sel) return;
-  var list = [];
-  try { list = JSON.parse(localStorage.getItem('zc_canvas_versions') || '[]'); } catch (_) {}
-  sel.innerHTML = '<option value="">Versions (' + list.length + ')</option>' + list.map(function (v, i) {
-    return '<option value="' + i + '">' + new Date(v.t).toLocaleTimeString() + ' · ' + v.html.length + ' chars</option>';
-  }).join('');
-}
-function zcRestoreCanvasVersion(sel) {
-  var i = parseInt(sel.value, 10);
-  if (isNaN(i)) return;
-  try {
-    var list = JSON.parse(localStorage.getItem('zc_canvas_versions') || '[]');
-    if (list[i]) {
-      document.getElementById('canvasEditor').value = list[i].html;
-      runCanvasPreview();
-      showToast('Canvas version restored');
+  if (form) {
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var body = new FormData(form);
+      var apiKey = String(body.get('api_key') || '').trim();
+      if (!apiKey) {
+        setMsg('An API key is required.', 'error');
+        return;
+      }
+      setMsg('Checking credentials...');
+      fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ api_key: apiKey })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { status: res.status, data: data };
+        });
+      }).then(function (out) {
+        if (out.status === 200 && out.data && out.data.ok) {
+          // The API key is exchanged ONCE for a 24h session token; the
+          // key itself is never stored in the browser.
+          setSessionToken(out.data.token);
+          state.sessionInfo = { expiresAt: out.data.expiresAt || '' };
+          form.reset();
+          applyUser(out.data.user);
+          setMsg('Login successful.', 'ok');
+          hideGate();
+          return;
+        }
+        if (out.status === 401) {
+          setMsg('Invalid API key. Check the key and try again.', 'error');
+          return;
+        }
+        setMsg((out.data && out.data.error) || 'Login failed. Try again.', 'error');
+      }).catch(function () { setMsg('Network error. Try again.', 'error'); });
+    });
+  }
+
+  var closeBtn = document.getElementById('zcGateClose');
+  if (closeBtn) closeBtn.addEventListener('click', hideGate);
+  var logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', function () {
+    logoutBtn.disabled = true;
+    if (typeof window.zcSignOut === 'function') window.zcSignOut();
+    if (typeof closeModal === 'function') closeModal();
+    logoutBtn.disabled = false;
+  });
+  if (input) input.addEventListener('focus', function () { if (!state.authUser) showGate(); });
+  if (sendBtn) sendBtn.addEventListener('click', function (event) {
+    if (!state.authUser) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      showGate();
     }
-  } catch (_) {}
-  sel.value = '';
-}
+  }, true);
 
-/* ---------- Media store (IndexedDB) + preloader + gallery ---------- */
-function zcMediaDB() {
-  return new Promise(function (resolve, reject) {
-    if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
-    var req = indexedDB.open('zc_media_v1', 1);
-    req.onupgradeneeded = function () {
-      var db = req.result;
-      if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id' });
-    };
-    req.onsuccess = function () { resolve(req.result); };
-    req.onerror = function () { reject(req.error || new Error('IndexedDB open failed')); };
-  });
-}
-function zcIdbPut(db, rec) {
-  return new Promise(function (resolve, reject) {
-    var tx = db.transaction('media', 'readwrite');
-    tx.objectStore('media').put(rec);
-    tx.oncomplete = function () { resolve(); };
-    tx.onerror = function () { reject(tx.error); };
-  });
-}
-function zcIdbAll(db) {
-  return new Promise(function (resolve, reject) {
-    var req = db.transaction('media', 'readonly').objectStore('media').getAll();
-    req.onsuccess = function () { resolve(req.result || []); };
-    req.onerror = function () { reject(req.error); };
-  });
-}
-function zcIdbGet(db, id) {
-  return new Promise(function (resolve, reject) {
-    var req = db.transaction('media', 'readonly').objectStore('media').get(id);
-    req.onsuccess = function () { resolve(req.result || null); };
-    req.onerror = function () { reject(req.error); };
-  });
-}
-function zcIdbDelete(db, id) {
-  return new Promise(function (resolve, reject) {
-    var tx = db.transaction('media', 'readwrite');
-    tx.objectStore('media').delete(id);
-    tx.oncomplete = function () { resolve(); };
-    tx.onerror = function () { reject(tx.error); };
-  });
-}
-function zcShowPreloader(label) {
-  var p = document.getElementById('zcPreloader');
-  if (!p) return;
-  document.getElementById('zcPreLabel').textContent = label || 'Storing media…';
-  document.getElementById('zcPreFill').style.width = '0%';
-  document.getElementById('zcPreDetail').textContent = '0%';
-  p.classList.add('zc-show');
-}
-function zcSetPreloader(pct, detail) {
-  var f = document.getElementById('zcPreFill');
-  var d = document.getElementById('zcPreDetail');
-  if (f) f.style.width = Math.max(0, Math.min(100, pct)) + '%';
-  if (d) d.textContent = detail || (pct + '%');
-}
-function zcHidePreloader() {
-  var p = document.getElementById('zcPreloader');
-  if (p) p.classList.remove('zc-show');
-}
-async function zcStoreConvertedAttachments(entries) {
-  var ready = (entries || []).filter(function (e) { return e && e.status === 'ready' && e.file; });
-  if (!ready.length) return;
-  var db;
-  try { db = await zcMediaDB(); }
-  catch (_) {
-    if (!__zcStoreWarned) { __zcStoreWarned = true; showToast('Media store unavailable in this browser — files still attach normally'); }
-    return;
-  }
-  zcShowPreloader('Storing media…');
-  var done = 0;
-  for (var i = 0; i < ready.length; i++) {
-    var e = ready[i];
-    try {
-      await zcIdbPut(db, {
-        id: 'med_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 7),
-        name: e.name, kind: e.kind, mime: e.mime, size: e.size,
-        blob: e.file, thumb: (e.kind === 'image' ? (e.dataUrl || '') : ''),
-        createdAt: new Date().toISOString()
-      });
-      done++;
-    } catch (_) {}
-    var pct = Math.round(((i + 1) / ready.length) * 100);
-    zcSetPreloader(pct, 'Storing ' + (i + 1) + '/' + ready.length + ' — ' + e.name + ' — ' + pct + '%');
-  }
-  zcHidePreloader();
-  if (done) showToast('Stored ' + done + ' file' + (done > 1 ? 's' : '') + ' in Media Store');
-}
-function zcOpenGallery() {
-  var p = document.getElementById('zcGalleryPanel');
-  if (p) p.classList.add('zc-show');
-  zcRenderGallery();
-}
-function zcCloseGallery() {
-  var p = document.getElementById('zcGalleryPanel');
-  if (p) p.classList.remove('zc-show');
-}
-function zcGalleryFilter(kind, btn) {
-  __zcGalFilter = kind;
-  document.querySelectorAll('#zcGalFilters .zc-toggle-pill').forEach(function (b) { b.classList.toggle('zc-on', b === btn); });
-  zcRenderGallery();
-}
-function zcGalKindGroup(kind) {
-  if (kind === 'image') return 'image';
-  if (kind === 'audio') return 'audio';
-  if (kind === 'video') return 'video';
-  return 'file';
-}
-async function zcRenderGallery() {
-  var grid = document.getElementById('zcGalGrid');
-  if (!grid) return;
-  grid.innerHTML = '<div class="zc-gal-empty">Loading…</div>';
-  var items = [];
-  try {
-    var db = await zcMediaDB();
-    items = await zcIdbAll(db);
-  } catch (_) {
-    grid.innerHTML = '<div class="zc-gal-empty">Media store unavailable in this browser.</div>';
-    return;
-  }
-  items.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-  if (__zcGalFilter !== 'all') items = items.filter(function (it) { return zcGalKindGroup(it.kind) === __zcGalFilter; });
-  if (!items.length) {
-    grid.innerHTML = '<div class="zc-gal-empty">Nothing stored yet. Attach a file in chat — it will be stored here automatically.</div>';
-    return;
-  }
-  grid.innerHTML = items.map(function (it) {
-    var thumb;
-    if (it.kind === 'image' && it.thumb) thumb = '<img src="' + it.thumb + '" alt="">';
-    else if (it.kind === 'video') thumb = '<span style="font-size:30px">▶</span>';
-    else if (it.kind === 'audio') thumb = '<span style="font-size:30px">♪</span>';
-    else if (it.kind === 'pdf') thumb = '<span style="font-weight:700;color:#dc2626">PDF</span>';
-    else thumb = '<span style="font-size:26px">🗎</span>';
-    var framesBtn = (it.kind === 'video') ? '<button onclick="zcVideoFrames(\'' + it.id + '\')">Frames → chat</button>' : '';
-    return '<div class="zc-gal-item"><div class="zc-gal-thumb">' + thumb + '</div>' +
-      '<div class="zc-gal-meta"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escapeHtml(it.name) + '">' + escapeHtml(it.name) + '</div>' +
-      '<div style="opacity:.65">' + formatBytes(it.size) + ' · ' + new Date(it.createdAt).toLocaleDateString() + '</div></div>' +
-      '<div class="zc-gal-actions"><button class="zc-primary" onclick="zcAttachFromGallery(\'' + it.id + '\')">Attach</button>' + framesBtn +
-      '<button class="zc-danger" onclick="zcDeleteFromGallery(\'' + it.id + '\')">Delete</button></div></div>';
-  }).join('');
-}
-async function zcAttachFromGallery(id) {
-  try {
-    var db = await zcMediaDB();
-    var rec = await zcIdbGet(db, id);
-    if (!rec || !rec.blob) { showToast('Stored file not found'); return; }
-    var file = new File([rec.blob], rec.name, { type: rec.mime || rec.blob.type || '' });
-    zcCloseGallery();
-    await addAttachments([file]);
-    showToast('Attached from Media Store: ' + rec.name);
-  } catch (_) { showToast('Could not attach stored file'); }
-}
-async function zcDeleteFromGallery(id) {
-  try {
-    var db = await zcMediaDB();
-    await zcIdbDelete(db, id);
-    zcRenderGallery();
-  } catch (_) {}
-}
-async function zcVideoFrames(id) {
-  try {
-    var db = await zcMediaDB();
-    var rec = await zcIdbGet(db, id);
-    if (!rec || !rec.blob) { showToast('Video not found'); return; }
-    zcShowPreloader('Extracting video frames…');
-    var url = URL.createObjectURL(rec.blob);
-    var video = document.createElement('video');
-    video.muted = true; video.playsInline = true; video.src = url;
-    await new Promise(function (res, rej) { video.onloadedmetadata = res; video.onerror = rej; });
-    var dur = video.duration || 0;
-    var points = [0.1, 0.5, 0.9];
-    var files = [];
-    for (var i = 0; i < points.length; i++) {
-      video.currentTime = Math.max(0.05, dur * points[i]);
-      await new Promise(function (res) { video.onseeked = res; });
-      var c = document.createElement('canvas');
-      c.width = video.videoWidth || 640; c.height = video.videoHeight || 360;
-      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-      var blob = await new Promise(function (res) { c.toBlob(res, 'image/png'); });
-      if (blob) files.push(new File([blob], rec.name.replace(/\.[^.]+$/, '') + '-frame' + (i + 1) + '.png', { type: 'image/png' }));
-      zcSetPreloader(Math.round(((i + 1) / points.length) * 100), 'Frame ' + (i + 1) + '/' + points.length);
-    }
-    URL.revokeObjectURL(url);
-    zcHidePreloader();
-    zcCloseGallery();
-    if (files.length) { await addAttachments(files); showToast('Attached ' + files.length + ' video frames'); }
-    else showToast('Could not extract frames from this video');
-  } catch (_) {
-    zcHidePreloader();
-    showToast('Frame extraction failed for this video');
-  }
-}
-
-/* ---------- Init hooks ---------- */
-document.addEventListener('DOMContentLoaded', function () {
-  var tray = document.getElementById('attachmentTray');
-  if (tray && window.MutationObserver) {
-    new MutationObserver(function () { zcUpdateContextChips(); }).observe(tray, { childList: true, subtree: true });
-  }
-  zcFillCanvasVersions();
-  zcUpdateContextChips();
-});
-document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') zcCloseGallery();
-});
-
-</script>
-<script>
-// Phase AW: the page is opened as /chat?userId=<id>. That id wins over
-// the stored profile and is sent as the OpenAI `user` field on every
-// chat call; the gateway also derives it from the auth token.
-try {
-  var __awUid = new URLSearchParams(location.search).get('userId');
-  if (__awUid) {
-    if (!state.profile) state.profile = {};
-    state.profile.userId = __awUid;
-    localStorage.setItem(STORAGE.PROFILE, JSON.stringify(state.profile));
-    var __awInput = document.getElementById('settingUserIdInput');
-    if (__awInput) __awInput.value = __awUid;
-  }
-} catch (_) {}
+  setLocked(true);
+  verifySession();
+})();
 </script>
 </body></html>

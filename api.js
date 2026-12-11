@@ -705,6 +705,10 @@ async function callProviderOnce(agentId, resolved, candidate, messages, tools, o
       temperature: opts && opts.sampling ? opts.sampling.temperature : undefined,
       top_p: opts && opts.sampling ? opts.sampling.top_p : undefined,
       max_tokens: opts && opts.sampling ? opts.sampling.max_tokens : undefined,
+      // Phase AX: the client's end-user label (validated in
+      // validateOpenaiParams) reaches the provider — the adapter
+      // already sends body.user when present; api.js never passed it.
+      user: opts && opts.user ? String(opts.user).slice(0, 256) : undefined,
     });
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e), rate_limited: false };
@@ -865,6 +869,8 @@ async function callProviderStreamOnce(agentId, resolved, candidate, messages, to
       temperature: opts && opts.sampling ? opts.sampling.temperature : undefined,
       top_p: opts && opts.sampling ? opts.sampling.top_p : undefined,
       max_tokens: opts && opts.sampling ? opts.sampling.max_tokens : undefined,
+      // Phase AX: the client's end-user label (see callProviderOnce).
+      user: opts && opts.user ? String(opts.user).slice(0, 256) : undefined,
     }, (chunk) => {
       const delta = chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
       if (delta && typeof delta.content === "string" && delta.content) emit(delta.content);
@@ -1161,6 +1167,19 @@ function validateToolChoice(body) {
 // header). Runs validateChatInput first (messages + routing), then
 // sampling, model, tool_choice. Returns the parsed values for
 // runChatLoop's 5th argument.
+// Phase AX: the OpenAI `user` field is the client's end-user label
+// (abuse-monitoring identifier, OpenAI semantics). It is passed
+// through to the provider, never used for auth — the authenticated
+// gateway user is separate. Non-string or over-long values are 400.
+function validateUserField(body) {
+  const u = body && body.user;
+  if (u === undefined || u === null) return { ok: true, user: undefined };
+  if (typeof u !== "string" || !u.trim() || u.length > 256) {
+    return { ok: false, code: "invalid_request_error", message: "user must be a non-empty string of at most 256 characters", param: "user" };
+  }
+  return { ok: true, user: u };
+}
+
 function validateOpenaiParams(body) {
   const checked = validateChatInput(body);
   if (!checked.ok) {
@@ -1172,7 +1191,9 @@ function validateOpenaiParams(body) {
   if (!model.ok) return { ok: false, status: model.status, code: model.code, message: model.message, param: model.param };
   const toolChoice = validateToolChoice(body);
   if (!toolChoice.ok) return { ok: false, status: 400, code: toolChoice.code, message: toolChoice.message, param: toolChoice.param };
-  return { ok: true, route: checked.route, input: checked.input, sampling: sampling.sampling, modelOverride: model.real, modelAlias: model.alias, toolChoice: toolChoice.toolChoice };
+  const user = validateUserField(body);
+  if (!user.ok) return { ok: false, status: 400, code: user.code, message: user.message, param: user.param };
+  return { ok: true, route: checked.route, input: checked.input, sampling: sampling.sampling, modelOverride: model.real, modelAlias: model.alias, toolChoice: toolChoice.toolChoice, user: user.user };
 }
 
 // Text of one message: a string as-is; a parts array joined from its
@@ -1427,6 +1448,9 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx, openai) {
     sampling: openai ? openai.sampling : undefined,
     modelOverride: openai ? openai.modelOverride : undefined,
     mediaRequired,
+    // Phase AX: the client's end-user label rides to the provider
+    // (see validateUserField) — the AW page sends the logged-in id.
+    user: openai ? openai.user : undefined,
   };
   const chatFn = makeChat(route.agentId, counter);
   const chatWithOpts = (msgs, tools) => chatFn(msgs, tools, callOpts);
@@ -1531,7 +1555,7 @@ async function handleChat(body, usageCtx, contextCtx, openaiParams) {
     return { status: params.status || 400, body: openaiErrorBody(params.code, params.message, "invalid_request_error", params.param) };
   }
   const out = await runChatLoop(body, (agentId, counter) => async (msgs, tools, callOpts) => {
-    const r = await callModel(agentId, msgs, counter, tools, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+    const r = await callModel(agentId, msgs, counter, tools, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired, user: callOpts && callOpts.user });
     return {
       ok: r.ok,
       content: r.answer || "",
@@ -1634,7 +1658,7 @@ async function handleChatStream(body, res, usageCtx, contextCtx, openaiParams, c
   const out = await runChatLoop(body, (agentId, counter) => {
     if (!modelField) modelField = agentAlias(agentId);
     return async (msgs, tools, callOpts) => {
-      const r = await callModelStream(agentId, msgs, counter, tools, writeChunk, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+      const r = await callModelStream(agentId, msgs, counter, tools, writeChunk, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired, user: callOpts && callOpts.user });
       return {
         ok: r.ok,
         content: r.answer || "",
@@ -1754,7 +1778,7 @@ async function streamWsChat(msg, user, onDelta) {
         try {
           onDelta(token);
         } catch (_) {}
-      }, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+      }, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired, user: callOpts && callOpts.user });
       return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
     };
   }, usageCtx, contextCtx).catch((e) => ({ ok: false, error: "provider-failed", _thrown: e }));
@@ -1786,7 +1810,7 @@ async function webChatReply({ messages, tools }, usageCtx, contextCtx) {
   const out = await runChatLoop(
     { messages, chatMessages: messages, allowedTools: tools },
     (agentId, counter) => async (msgs, t, callOpts) => {
-      const r = await callModel(agentId, msgs, counter, t, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired });
+      const r = await callModel(agentId, msgs, counter, t, { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired, user: callOpts && callOpts.user });
       return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
     },
     usageCtx, contextCtx,
@@ -1818,7 +1842,7 @@ async function* streamWebTokens({ messages, tools }, usageCtx, contextCtx) {
             const r = await callModelStream(
               id, msgs, counter, t,
               (token) => { queue.push(token); },
-              { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired },
+              { usage: usageCtx, context: contextCtx, sampling: callOpts && callOpts.sampling, modelOverride: callOpts && callOpts.modelOverride, mediaRequired: callOpts && callOpts.mediaRequired, user: callOpts && callOpts.user },
             );
             return { ok: r.ok, content: r.answer || "", tool_calls: r.tool_calls || null, error: r.reason, usage: r.usage || null, promptEstimate: r.promptEstimate || null };
           };
@@ -2418,7 +2442,7 @@ function createHttpHandler() {
       // the stored verify_token; POST is checked by HMAC signature,
       // so "public" here means "Meta-authenticated", not open.
       const isPublic =
-        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin")) ||
+        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin" || /^\/chat\/project\/[^/]+$/.test(url.pathname))) ||
         (req.method === "POST" && (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/register")) ||
         ((req.method === "GET" || req.method === "POST") &&
           (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook"));
@@ -2528,16 +2552,95 @@ function createHttpHandler() {
       // GET /chat and GET /admin serve the thin HTML shells in
       // public/. Both are public (no secrets live in the HTML);
       // every API call the pages make carries its own auth. Only
-      // these two fixed filenames are ever served — no path input
+      // these fixed filenames are ever served — no path input
       // reaches the filesystem, so there is no traversal.
-      if (req.method === "GET" && (url.pathname === "/chat" || url.pathname === "/admin")) {
+      // Phase AX: GET /chat/project/:id serves the same chat page;
+      // the project id is read from the URL by the page itself.
+      const projectMatch = /^\/chat\/project\/([^/]+)$/.exec(url.pathname);
+      if (req.method === "GET" && (url.pathname === "/chat" || url.pathname === "/admin" || projectMatch)) {
         try {
-          const html = fs.readFileSync(path.join(APP_ROOT, "public", url.pathname === "/chat" ? "chat.html" : "admin.html"), "utf8");
+          const html = fs.readFileSync(path.join(APP_ROOT, "public", url.pathname === "/admin" ? "admin.html" : "chat.html"), "utf8");
           res.writeHead(200, { ...trustHeaders(), "Content-Type": "text/html; charset=utf-8" });
           res.end(html);
         } catch (_) {
           sendJson(res, 404, { error: "page-not-found" });
         }
+        return;
+      }
+
+      // ── Phase AX: session data export ────────────────────────
+      // GET /api/chat/export returns the signed-in user's OWN
+      // server-side rows only. Two session stores exist and both are
+      // returned, clearly named: `sessions` are the login sessions
+      // (auth `sessions` table — token-free: no token value ever
+      // leaves, only created/expires/revoked/active), and
+      // `connectSessions` are the /api/connect working sessions
+      // (stripped + model-aliased, same shape as GET /api/sessions).
+      // Also included: the agent-memory rows of those connect
+      // sessions, and the user's connector public statuses (secrets
+      // never leave). Threads, projects and chat messages live in
+      // the browser's localStorage — the gateway keeps no such rows
+      // — so the Sessions tab exports those locally instead. No
+      // tokens, hashes or API keys are ever included.
+      if (req.method === "GET" && url.pathname === "/api/chat/export") {
+        const isAdmin = user && user.role === "admin";
+        const nowMs = Date.now();
+        let sessions = [];
+        try {
+          const rows = isAdmin
+            ? state.db.prepare("SELECT user_id, created_at, expires_at, revoked FROM sessions ORDER BY created_at DESC LIMIT 200").all()
+            : state.db.prepare("SELECT user_id, created_at, expires_at, revoked FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").all(user.id);
+          sessions = rows.map((r) => ({
+            userId: r.user_id,
+            createdAt: r.created_at,
+            expiresAt: r.expires_at,
+            revoked: r.revoked === 1,
+            active: r.revoked !== 1 && r.expires_at > nowMs,
+          }));
+        } catch (_) {
+          sessions = [];
+        }
+        const mine = state.sessions.readSessions().filter((s) => isAdmin || s.client_id === user.id);
+        const connectSessions = mine.map((s) => {
+          const out = stripSession(s);
+          if (out.model) {
+            const alias = modelAlias(out.model);
+            if (alias) out.model = alias;
+            else delete out.model;
+          }
+          return out;
+        });
+        let agentMemory = [];
+        try {
+          const ids = connectSessions.map((s) => s.id).filter(Boolean);
+          if (ids.length) {
+            const rows = state.db
+              .prepare(`SELECT agent_id, session_id, project_dir, created_at, updated_at, entries FROM agent_memory WHERE session_id IN (${ids.map(() => "?").join(",")}) ORDER BY updated_at DESC LIMIT 50`)
+              .all(...ids);
+            agentMemory = rows.map((r) => {
+              let entries = [];
+              try { entries = JSON.parse(r.entries || "[]"); } catch (_) { entries = []; }
+              return { agentId: r.agent_id, sessionId: r.session_id, projectDir: r.project_dir, createdAt: r.created_at, updatedAt: r.updated_at, entries };
+            });
+          }
+        } catch (_) {
+          agentMemory = [];
+        }
+        let connectorsOut = [];
+        try {
+          connectorsOut = connectors.store.listUserStatuses(state.db, user.id);
+        } catch (_) {
+          connectorsOut = [];
+        }
+        sendJson(res, 200, {
+          ok: true,
+          exportedAt: new Date().toISOString(),
+          user: { id: user.id, name: user.name, role: user.role },
+          sessions,
+          connectSessions,
+          agentMemory,
+          connectors: connectorsOut,
+        });
         return;
       }
 
@@ -2615,11 +2718,28 @@ function createHttpHandler() {
         return;
       }
       if (req.method === "GET" && url.pathname === "/") {
+        // Phase AX: the home page. Browsers (Accept: text/html) get
+        // the landing page; API callers (application/json, curl's
+        // default */*, ...) keep the existing JSON index. The JSON
+        // contract is unchanged — only the representation is
+        // negotiated on Accept.
+        const accept = String(req.headers.accept || "");
+        if (accept.includes("text/html")) {
+          try {
+            const html = fs.readFileSync(path.join(APP_ROOT, "public", "index.html"), "utf8");
+            res.writeHead(200, { ...trustHeaders(), "Content-Type": "text/html; charset=utf-8" });
+            res.end(html);
+          } catch (_) {
+            sendJson(res, 404, { error: "page-not-found" });
+          }
+          return;
+        }
         sendJson(res, 200, {
           ok: true, server: "ZombieCoder", version: VERSION,
           endpoints: [
             "GET /health", "GET /api/version",
-            "GET /chat", "GET /admin",
+            "GET / (home page, text/html)", "GET /chat", "GET /chat/project/:id", "GET /admin",
+            "GET /api/chat/export",
             "GET /v1/models", "GET /api/v0/models", "GET /api/v1/models",
             "POST /v1/chat/completions", "POST /v1/completions", "POST /v1/embeddings",
             "POST /v1/audio/transcriptions", "POST /v1/audio/speech", "POST /v1/video/generations",

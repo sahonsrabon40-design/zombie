@@ -270,7 +270,15 @@ creates a pending request, never a key); an admin approves it with
 `POST /api/admin/registrations/:id/approve` (the key is shown once)
 or rejects it with `POST /api/admin/registrations/:id/reject`.
 `GET /chat` serves the browser chat page (public, with a userId
-field — every chat call carries the user). `GET /admin` serves the
+field — every chat call carries the user; since Phase AX the page is
+the chat.html base — user area shows the logged-in user, Settings
+opens an OpenAI-style popup with the profile + session export, and
+a Connectors tab offers facebook-ads/messenger/whatsapp). `GET
+/chat/project/:id` serves the same page for a project. `GET /`
+serves the home landing page when the request prefers text/html
+(Accept negotiation — JSON callers still get the JSON index).
+`GET /api/chat/export` returns the caller's own session data only
+(Bearer session token). `GET /admin` serves the
 admin shell (thin HTML only — every feature is in the API); at the
 public edge it answers 404 by design (see the proxy section) — open
 it on loopback, `http://127.0.0.1:5050/admin`. Full method tables:
@@ -558,7 +566,7 @@ same multipart a browser sends).
 ## Verifying the whole system
 
 ```bash
-bash tools/run-all-tests.sh   # counted suite: 3,699 asserts, 0 fail, 68 files OK
+bash tools/run-all-tests.sh   # counted suite: 3,862 asserts, 0 fail, 69 files OK
 node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
 ```
 
