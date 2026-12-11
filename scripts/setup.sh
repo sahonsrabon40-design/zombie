@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZombieCoder setup (Linux) — Phase AY.
+# ZombieCoder setup (Linux) — Phase AY, hardened in Phase AZ.
 #
 #   bash scripts/setup.sh              full setup: Node 24+, Caddy proxy,
 #                                      Caddyfile, .env, DB seed, start
@@ -8,14 +8,19 @@
 #   bash scripts/setup.sh --yes        non-interactive (assume yes)
 #   bash scripts/setup.sh --skip-caddy do not install/configure Caddy
 #   bash scripts/setup.sh --no-start   configure + seed, do not start
+#   bash scripts/setup.sh --help       all options + fallback behaviour
 #
 # Style follows the old zombiebd installer: check first, install only
 # what is missing, never overwrite an existing .env, never print a
-# secret value, idempotent — safe to run again. Package installs use
-# apt / dnf / pacman branches and only run when the tool is missing
-# and sudo (or root) is available. Actual package installation and
-# the TLS handshake are UNVERIFIED on the development host (no Caddy
-# there); the dry-run path is the verified part.
+# secret value, idempotent — safe to run again. Fallbacks wherever a
+# step can get stuck: downloads via curl -> wget -> python3 with
+# retries; Node official tarball (checksum verified) -> package
+# manager; Caddy package manager -> user-local binary under ~/.local
+# -> gateway-only mode with the direct URL printed; a busy gateway
+# port is reported (change PORT in .env), never killed. Actual
+# package installation and the TLS handshake are UNVERIFIED on the
+# development host (no Caddy there); dry-run + fixture paths are the
+# verified parts.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,14 +30,50 @@ DRY_RUN=0
 ASSUME_YES=0
 SKIP_CADDY=0
 SKIP_START=0
+
+usage() {
+  cat <<'EOF'
+ZombieCoder setup
+
+Usage:
+  bash scripts/setup.sh [options]
+
+Options:
+  --dry-run     print the plan, change nothing
+  --check       same as --dry-run (read-only)
+  --yes, -y     non-interactive (assume yes to install prompts)
+  --skip-caddy  gateway only: do not install/configure the Caddy edge
+  --no-start    configure + seed the DB via boot, do not stay running
+  -h, --help    show this help
+
+What it does, in order:
+  1. Node.js 24+ — use an existing one, else official tarball into
+     ~/.local (checksum verified), else the package manager.
+  2. .env — created from .env.example only when missing; an existing
+     .env is never overwritten.
+  3. Caddy — package manager (apt/dnf/pacman) when sudo exists, else
+     a user-local binary under ~/.local/bin; if Caddy cannot be
+     installed, setup continues gateway-only and prints the direct
+     gateway URL plus how to add Caddy later.
+  4. Caddyfile rendered from deploy/templates via
+     scripts/caddy-render.js (admin stays loopback-only at the edge).
+  5. DB seeded by gateway boot (default accounts create-if-missing),
+     gateway started, /health awaited, URLs printed.
+
+Fallbacks: downloads retry via curl -> wget -> python3; extraction
+via tar -> python3 tarfile; a busy gateway port is reported with the
+PORT setting to change — other processes are never killed.
+EOF
+}
+
 for arg in "$@"; do
   case "$arg" in
     --dry-run|--check) DRY_RUN=1 ;;
     --yes|-y) ASSUME_YES=1 ;;
     --skip-caddy) SKIP_CADDY=1 ;;
     --no-start) SKIP_START=1 ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "unknown option: $arg" >&2; exit 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
   esac
 done
 
@@ -52,6 +93,10 @@ can_root() {
 confirm() {
   [ "$ASSUME_YES" = 1 ] && return 0
   [ "$DRY_RUN" = 1 ] && return 0
+  if [ ! -t 0 ]; then
+    warn "non-interactive stdin; not assuming yes (re-run with --yes to allow installs)"
+    return 1
+  fi
   printf '%s [y/N] ' "$1"
   read -r answer || return 1
   case "$answer" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
@@ -65,12 +110,31 @@ detect_pm() {
 }
 PM="$(detect_pm)"
 
+run_root_timeout() {
+  local secs="$1"; shift
+  if have timeout; then
+    as_root timeout "$secs" "$@"
+  else
+    as_root "$@"
+  fi
+}
+
+pkg_update() {
+  case "$PM" in
+    apt) run_root_timeout 600 env DEBIAN_FRONTEND=noninteractive apt-get update ;;
+    dnf) run_root_timeout 600 dnf makecache -y ;;
+    pacman) run_root_timeout 600 pacman -Sy --noconfirm ;;
+    *) return 1 ;;
+  esac
+}
+
 pkg_install() {
   # pkg_install <apt-name> <dnf-name> <pacman-name>
   case "$PM" in
-    apt) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$1" ;;
-    dnf) as_root dnf install -y "$2" ;;
-    pacman) as_root pacman -Sy --noconfirm "$3" ;;
+    apt) run_root_timeout 900 env DEBIAN_FRONTEND=noninteractive apt-get install -y \
+           -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$1" ;;
+    dnf) run_root_timeout 900 dnf install -y "$2" ;;
+    pacman) run_root_timeout 900 pacman -Sy --noconfirm "$3" ;;
     *) return 1 ;;
   esac
 }
@@ -80,19 +144,101 @@ env_value() {
   # contain angle-bracket placeholders that break bash source).
   local value=""
   if [ -f .env ]; then
-    value="$(grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)"
+    value="$(grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"\r' | sed 's/^ *//; s/ *$//' || true)"
   fi
   if [ -n "$value" ]; then echo "$value"; else echo "$2"; fi
 }
 
+download_file() {
+  # download_file URL DEST — curl, else wget, else python3; 3 tries.
+  local url="$1" dest="$2" attempt timeout="${ZC_DOWNLOAD_TIMEOUT:-300}"
+  for attempt in 1 2 3; do
+    if have curl; then
+      curl -fL --connect-timeout 15 --max-time "$timeout" -o "$dest" "$url" && return 0
+    elif have wget; then
+      wget --timeout=30 --tries=1 -O "$dest" "$url" && return 0
+    elif have python3; then
+      ZC_DL_URL="$url" ZC_DL_DEST="$dest" ZC_DL_TIMEOUT="$timeout" python3 - <<'PY' && return 0
+import os, shutil, urllib.request
+req = urllib.request.Request(os.environ["ZC_DL_URL"], headers={"User-Agent": "zombiecoder-setup"})
+with urllib.request.urlopen(req, timeout=float(os.environ["ZC_DL_TIMEOUT"])) as r, open(os.environ["ZC_DL_DEST"], "wb") as f:
+    shutil.copyfileobj(r, f)
+PY
+    else
+      warn "no curl, wget or python3 available to download $url"
+      return 1
+    fi
+    warn "download attempt $attempt failed: $url"
+    [ "$attempt" -lt 3 ] && sleep "$attempt"
+  done
+  return 1
+}
+
+extract_archive() {
+  # extract_archive ARCHIVE DESTDIR — tar, else python3 tarfile.
+  local archive="$1" dest="$2"
+  mkdir -p "$dest" || return 1
+  if have tar && tar -xf "$archive" -C "$dest" 2>/dev/null; then
+    return 0
+  fi
+  if have python3; then
+    ZC_ARC="$archive" ZC_DEST="$dest" python3 - <<'PY'
+import os, tarfile
+with tarfile.open(os.environ["ZC_ARC"], "r:*") as tf:
+    try:
+        tf.extractall(os.environ["ZC_DEST"], filter="data")
+    except TypeError:
+        dest = os.path.realpath(os.environ["ZC_DEST"])
+        for member in tf.getmembers():
+            target = os.path.realpath(os.path.join(dest, member.name))
+            if target != dest and not target.startswith(dest + os.sep):
+                raise SystemExit("unsafe path in archive: " + member.name)
+        tf.extractall(dest)
+PY
+    return $?
+  fi
+  return 1
+}
+
+checksum_ok() {
+  # checksum_ok EXPECTED_SHA256 FILE
+  local expected="$1" file="$2" actual=""
+  if have sha256sum; then
+    actual="$(sha256sum "$file" | awk '{print $1}')"
+  elif have shasum; then
+    actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+  elif have python3; then
+    actual="$(ZC_F="$file" python3 -c 'import hashlib,os;print(hashlib.sha256(open(os.environ["ZC_F"],"rb").read()).hexdigest())')"
+  else
+    warn "no sha256 tool available (sha256sum/shasum/python3)"
+    return 1
+  fi
+  [ -n "$actual" ] && [ "$actual" = "$expected" ]
+}
+
+user_local_base() {
+  # Where user-local installs go: ~/.local, else <repo>/runtime when
+  # HOME is unset or not writable.
+  if [ -n "${HOME:-}" ] && [ -d "$HOME" ] && [ -w "$HOME" ]; then
+    echo "$HOME/.local"
+  else
+    warn "HOME is unset or not writable; using $ROOT/runtime for user-local installs"
+    echo "$ROOT/runtime"
+  fi
+}
+
 # ── Node.js 24+ ────────────────────────────────────────────────────
 NODE_BIN=""
+node_ok() {
+  [ -n "$1" ] && [ -x "$1" ] &&
+    "$1" -e 'process.exit(Number(process.versions.node.split(".")[0])>=24?0:1)' 2>/dev/null
+}
 find_node() {
   local candidate
   for candidate in "$(command -v node 2>/dev/null || true)" \
-      "$HOME/.local/node-v24/bin/node" "$ROOT/runtime/node/bin/node"; do
-    if [ -n "$candidate" ] && [ -x "$candidate" ] &&
-       "$candidate" -e 'process.exit(Number(process.versions.node.split(".")[0])>=24?0:1)' 2>/dev/null; then
+      "${HOME:-}/.local/node-v24/bin/node" "$ROOT/runtime/node-v24/bin/node" \
+      "$ROOT/runtime/node/bin/node"; do
+    if node_ok "$candidate"; then
       NODE_BIN="$candidate"
       return 0
     fi
@@ -100,96 +246,221 @@ find_node() {
   return 1
 }
 
-install_node() {
-  # Official tarball into ~/.local with checksum verification — the
-  # same approach as scripts/install.sh, distro-independent (distro
-  # nodejs packages are often older than 24).
-  local arch sums ver tmp expected dir
+install_node_tarball() {
+  # Official tarball into ~/.local with checksum verification —
+  # distro-independent (distro nodejs packages are often older).
+  local arch base sums_file ver tmp expected dir
   case "$(uname -m)" in
     x86_64|amd64) arch="linux-x64" ;;
     aarch64|arm64) arch="linux-arm64" ;;
-    *) fail "unsupported CPU architecture: $(uname -m); install Node.js 24+ manually" ;;
+    armv7l) arch="linux-armv7l" ;;
+    *) warn "unsupported CPU architecture: $(uname -m)"; return 1 ;;
   esac
-  have curl || fail "curl is required to download Node.js"
-  have tar || fail "tar is required to unpack Node.js"
-  sums="$(curl -fsSL --max-time 30 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt)" \
-    || fail "cannot reach nodejs.org; install Node.js 24+ manually"
-  ver="$(printf '%s\n' "$sums" | grep -oE 'node-v24\.[0-9]+\.[0-9]+-'"$arch"'\.tar\.xz' | head -1)"
-  [ -n "$ver" ] || fail "no Node 24 tarball for $arch"
-  tmp="$(mktemp -d)"
-  curl -fsSL --max-time 300 "https://nodejs.org/dist/latest-v24.x/$ver" -o "$tmp/$ver" \
-    || fail "Node.js download failed"
-  expected="$(printf '%s\n' "$sums" | awk -v f="$ver" '$2==f{print $1}')"
-  [ -n "$expected" ] || fail "no checksum for $ver"
-  echo "$expected  $tmp/$ver" | sha256sum -c - >/dev/null || fail "Node.js checksum mismatch"
-  mkdir -p "$HOME/.local"
-  tar -xJf "$tmp/$ver" -C "$HOME/.local" || fail "Node.js unpack failed"
+  base="$(user_local_base)"
+  tmp="$(mktemp -d)" || return 1
+  sums_file="$tmp/SHASUMS256.txt"
+  if ! download_file "https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt" "$sums_file"; then
+    warn "cannot reach nodejs.org"
+    rm -rf "$tmp"; return 1
+  fi
+  ver="$(grep -oE 'node-v24\.[0-9]+\.[0-9]+-'"$arch"'\.tar\.xz' "$sums_file" | head -1)"
+  if [ -z "$ver" ]; then
+    warn "no Node 24 tarball for $arch"
+    rm -rf "$tmp"; return 1
+  fi
+  if ! download_file "https://nodejs.org/dist/latest-v24.x/$ver" "$tmp/$ver"; then
+    warn "Node.js download failed"
+    rm -rf "$tmp"; return 1
+  fi
+  expected="$(awk -v f="$ver" '$2==f{print $1}' "$sums_file")"
+  if [ -z "$expected" ] || ! checksum_ok "$expected" "$tmp/$ver"; then
+    warn "Node.js checksum verification failed"
+    rm -rf "$tmp"; return 1
+  fi
+  ok "Node.js tarball checksum verified ($ver)"
+  mkdir -p "$base" "$tmp/extract" || { rm -rf "$tmp"; return 1; }
+  if ! extract_archive "$tmp/$ver" "$tmp/extract"; then
+    warn "Node.js unpack failed (tar and python3 tarfile both unavailable/failed)"
+    rm -rf "$tmp"; return 1
+  fi
   dir="$(basename "$ver" .tar.xz)"
-  ln -sfn "$HOME/.local/$dir" "$HOME/.local/node-v24"
+  rm -rf "$base/$dir"
+  mv "$tmp/extract/$dir" "$base/$dir" || { rm -rf "$tmp"; return 1; }
+  ln -sfn "$base/$dir" "$base/node-v24" || true
   rm -rf "$tmp"
-  NODE_BIN="$HOME/.local/$dir/bin/node"
-  export PATH="$HOME/.local/$dir/bin:$PATH"
+  NODE_BIN="$base/$dir/bin/node"
+  export PATH="$base/$dir/bin:$PATH"
+  node_ok "$NODE_BIN"
+}
+
+install_node_package() {
+  if [ "$PM" = "none" ] || ! can_root; then
+    warn "package-manager Node fallback unavailable (pm=$PM, sudo=$(can_root && echo yes || echo no))"
+    return 1
+  fi
+  step "Installing Node.js via $PM (fallback)"
+  pkg_update || warn "package index update failed; trying install anyway"
+  pkg_install nodejs nodejs nodejs || { warn "package-manager nodejs install failed"; return 1; }
+  if find_node; then
+    return 0
+  fi
+  warn "package-manager Node is missing or older than 24: $(node -v 2>/dev/null || echo none)"
+  return 1
 }
 
 ensure_node() {
   if find_node; then ok "Node $("$NODE_BIN" -v) at $NODE_BIN"; return; fi
   if [ "$DRY_RUN" = 1 ]; then
-    plan "Node.js 24+ missing -> download official tarball to ~/.local (checksum verified)"
+    plan "Node.js 24+ missing -> official tarball to ~/.local (checksum verified; arch x64/arm64), fallback: package-manager nodejs with >=24 version check"
     NODE_BIN="node"
     return
   fi
   confirm "Node.js 24+ not found. Download and install it to ~/.local?" \
-    || fail "Node.js 24+ is required"
+    || fail "Node.js 24+ is required (re-run with --yes for non-interactive install)"
   step "Installing Node.js 24 (official tarball, checksum verified)"
-  install_node
-  ok "Node $("$NODE_BIN" -v) at $NODE_BIN"
+  if install_node_tarball; then
+    ok "Node $("$NODE_BIN" -v) at $NODE_BIN"
+    return
+  fi
+  warn "tarball Node install failed; trying the package manager"
+  if install_node_package; then
+    ok "Node $("$NODE_BIN" -v) at $NODE_BIN"
+    return
+  fi
+  fail "could not install Node.js 24+. Install it manually (https://nodejs.org), then re-run: bash scripts/setup.sh"
 }
 
 # ── Caddy proxy ────────────────────────────────────────────────────
-install_caddy() {
+CADDY_BIN=""
+find_caddy() {
+  local candidate
+  for candidate in "$(command -v caddy 2>/dev/null || true)" \
+      "${HOME:-}/.local/bin/caddy" "$ROOT/runtime/bin/caddy" /usr/local/bin/caddy; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      CADDY_BIN="$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+install_caddy_package() {
   case "$PM" in
     apt)
-      # Official Caddy apt repository (same as scripts/install.sh).
-      as_root apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gpg \
-        || fail "Caddy prerequisites failed"
-      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
-        | as_root gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg \
-        || fail "Caddy signing key failed"
-      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
-        | as_root tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null \
-        || fail "Caddy apt source failed"
-      as_root apt-get update || fail "apt-get update failed"
-      as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y caddy \
-        || fail "Caddy install failed"
+      # Official Caddy apt repository.
+      pkg_update || { warn "apt-get update failed"; return 1; }
+      pkg_install debian-keyring debian-archive-keyring apt-transport-https || return 1
+      pkg_install curl curl curl || true
+      pkg_install gpg gnupg gnupg || true
+      local tmp
+      tmp="$(mktemp -d)" || return 1
+      download_file 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' "$tmp/caddy.key" \
+        || { rm -rf "$tmp"; warn "Caddy signing key download failed"; return 1; }
+      download_file 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' "$tmp/caddy.list" \
+        || { rm -rf "$tmp"; warn "Caddy apt source download failed"; return 1; }
+      as_root gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg < "$tmp/caddy.key" \
+        || { rm -rf "$tmp"; warn "Caddy signing key install failed"; return 1; }
+      as_root install -m 644 "$tmp/caddy.list" /etc/apt/sources.list.d/caddy-stable.list \
+        || { rm -rf "$tmp"; warn "Caddy apt source install failed"; return 1; }
+      rm -rf "$tmp"
+      pkg_update || { warn "apt-get update failed after adding the Caddy repository"; return 1; }
+      pkg_install caddy caddy caddy || { warn "Caddy apt install failed"; return 1; }
       ;;
     dnf)
-      as_root dnf install -y 'dnf-command(copr)' || fail "dnf copr plugin failed"
-      as_root dnf copr enable -y @caddy/caddy || fail "Caddy copr enable failed"
-      as_root dnf install -y caddy || fail "Caddy install failed"
+      pkg_install 'dnf-command(copr)' 'dnf-command(copr)' 'dnf-command(copr)' || return 1
+      run_root_timeout 300 dnf copr enable -y @caddy/caddy || { warn "Caddy copr enable failed"; return 1; }
+      pkg_install caddy caddy caddy || { warn "Caddy dnf install failed"; return 1; }
       ;;
     pacman)
-      as_root pacman -Sy --noconfirm caddy || fail "Caddy install failed"
+      pkg_install caddy caddy caddy || { warn "Caddy pacman install failed"; return 1; }
       ;;
     *)
-      fail "no supported package manager (apt/dnf/pacman); install Caddy manually, then re-run"
+      warn "no supported package manager (apt/dnf/pacman)"
+      return 1
       ;;
   esac
 }
 
+install_caddy_user() {
+  # User-local Caddy binary under ~/.local/bin (no sudo). Source:
+  # CADDY_DOWNLOAD_URL override, else the latest GitHub release asset.
+  local arch base tmp url archive extracted binary
+  case "$(uname -m)" in
+    x86_64|amd64) arch="amd64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    armv7l) arch="armv7" ;;
+    *) warn "unsupported CPU architecture for user-local Caddy: $(uname -m)"; return 1 ;;
+  esac
+  base="$(user_local_base)"
+  tmp="$(mktemp -d)" || return 1
+  url="${CADDY_DOWNLOAD_URL:-}"
+  if [ -z "$url" ]; then
+    if ! download_file "https://api.github.com/repos/caddyserver/caddy/releases/latest" "$tmp/release.json"; then
+      warn "cannot query the latest Caddy release"
+      rm -rf "$tmp"; return 1
+    fi
+    url="$(grep -oE 'https://[^"]*linux_'"$arch"'\.tar\.gz' "$tmp/release.json" | head -1)"
+    if [ -z "$url" ]; then
+      warn "no Caddy linux_$arch release asset found"
+      rm -rf "$tmp"; return 1
+    fi
+  fi
+  archive="$tmp/caddy-download"
+  if ! download_file "$url" "$archive"; then
+    warn "Caddy download failed: $url"
+    rm -rf "$tmp"; return 1
+  fi
+  mkdir -p "$base/bin" || { rm -rf "$tmp"; return 1; }
+  extracted="$tmp/extract"
+  if extract_archive "$archive" "$extracted" && [ -f "$extracted/caddy" ]; then
+    binary="$extracted/caddy"
+  elif [ -f "$archive" ]; then
+    binary="$archive"  # direct binary download
+  else
+    rm -rf "$tmp"; return 1
+  fi
+  install -m 755 "$binary" "$base/bin/caddy" || { rm -rf "$tmp"; return 1; }
+  rm -rf "$tmp"
+  CADDY_BIN="$base/bin/caddy"
+  export PATH="$base/bin:$PATH"
+  if "$CADDY_BIN" version >/dev/null 2>&1; then
+    ok "Caddy installed user-locally: $CADDY_BIN ($("$CADDY_BIN" version 2>/dev/null | head -1))"
+    warn "add $base/bin to your shell PATH to call caddy directly"
+    return 0
+  fi
+  warn "user-local Caddy binary does not run on this machine"
+  return 1
+}
+
 ensure_caddy() {
-  if [ "$SKIP_CADDY" = 1 ]; then warn "--skip-caddy: Caddy not installed or configured"; return; fi
-  if have caddy; then ok "Caddy present: $(caddy version 2>/dev/null | head -1)"; return; fi
+  if [ "$SKIP_CADDY" = 1 ]; then warn "--skip-caddy: Caddy not installed or configured (gateway-only)"; return; fi
+  if find_caddy; then ok "Caddy present: $CADDY_BIN ($("$CADDY_BIN" version 2>/dev/null | head -1))"; return; fi
   if [ "$DRY_RUN" = 1 ]; then
-    plan "Caddy missing -> install via $PM (guarded, only when missing)"
+    plan "Caddy missing -> package manager via $PM when sudo exists, else user-local binary under ~/.local/bin, else gateway-only with the direct URL printed"
     return
   fi
-  can_root || fail "Caddy is missing and sudo is unavailable; install Caddy manually, then re-run"
-  confirm "Caddy proxy not found. Install it via $PM?" \
-    || { warn "Caddy skipped by operator; gateway will run without the TLS edge"; SKIP_CADDY=1; return; }
-  step "Installing Caddy via $PM"
-  install_caddy
-  have caddy || fail "Caddy install finished but caddy is still missing"
-  ok "Caddy installed"
+  if ! confirm "Caddy proxy not found. Install it (package manager or ~/.local/bin)?"; then
+    warn "Caddy skipped; gateway will run without the TLS edge (gateway-only)"
+    SKIP_CADDY=1
+    return
+  fi
+  if can_root && [ "$PM" != "none" ]; then
+    step "Installing Caddy via $PM"
+    if install_caddy_package && find_caddy; then
+      ok "Caddy installed: $CADDY_BIN"
+      return
+    fi
+    warn "package-manager Caddy install failed; trying a user-local binary"
+  else
+    warn "no sudo or no supported package manager; trying a user-local Caddy binary"
+  fi
+  step "Installing Caddy user-locally (~/.local/bin)"
+  if install_caddy_user; then
+    return
+  fi
+  warn "Caddy could not be installed; continuing gateway-only."
+  warn "Add Caddy later: install it by any method, then re-run: bash scripts/setup.sh"
+  SKIP_CADDY=1
 }
 
 # ── .env ───────────────────────────────────────────────────────────
@@ -197,8 +468,8 @@ ensure_env() {
   if [ -f .env ]; then ok ".env exists (kept, never overwritten)"; return; fi
   if [ "$DRY_RUN" = 1 ]; then plan ".env missing -> create from .env.example (chmod 600)"; return; fi
   [ -f .env.example ] || fail ".env.example missing"
-  cp .env.example .env
-  chmod 600 .env
+  cp .env.example .env || fail "cannot create .env"
+  chmod 600 .env || true
   ok ".env created from .env.example — set provider keys and ADMIN_EMAIL/ADMIN_PASSWORD before going live"
 }
 
@@ -208,19 +479,21 @@ render_caddyfile() {
   if [ "$SKIP_CADDY" = 1 ]; then return; fi
   RENDERED_CADDYFILE="$ROOT/deploy/Caddyfile.local"
   if [ "$DRY_RUN" = 1 ]; then
-    plan "render Caddyfile from deploy/templates via scripts/caddy-render.js -> deploy/Caddyfile.local; install to /etc/caddy/Caddyfile when permitted"
+    plan "render Caddyfile from deploy/templates via scripts/caddy-render.js -> deploy/Caddyfile.local; install to /etc/caddy/Caddyfile when permitted, else run Caddy with the rendered file"
     return
   fi
   step "Rendering Caddyfile from the edge template"
+  mkdir -p "$ROOT/deploy" logs
   "$NODE_BIN" scripts/caddy-render.js --out "$RENDERED_CADDYFILE" >/dev/null \
     || fail "Caddyfile render failed"
   ok "Caddyfile rendered: $RENDERED_CADDYFILE"
-  if have caddy; then
-    caddy validate --config "$RENDERED_CADDYFILE" --adapter caddyfile >/dev/null 2>&1 \
+  if [ -n "$CADDY_BIN" ]; then
+    "$CADDY_BIN" validate --config "$RENDERED_CADDYFILE" --adapter caddyfile >/dev/null 2>&1 \
       || fail "Caddyfile validation failed"
     ok "Caddyfile valid"
   fi
   if can_root && confirm "Install the rendered Caddyfile to /etc/caddy/Caddyfile?"; then
+    as_root mkdir -p /etc/caddy || fail "cannot create /etc/caddy"
     if [ -f /etc/caddy/Caddyfile ]; then
       as_root cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%Y%m%d-%H%M%S)" \
         || fail "Caddyfile backup failed"
@@ -229,21 +502,109 @@ render_caddyfile() {
       || fail "Caddyfile install failed"
     ok "/etc/caddy/Caddyfile updated"
   else
-    warn "Caddyfile left at $RENDERED_CADDYFILE (not installed to /etc/caddy)"
+    warn "Caddyfile left at $RENDERED_CADDYFILE (Caddy will run with this file directly)"
   fi
 }
 
 # ── DB seed via boot + start ───────────────────────────────────────
+health_ok() {
+  local port="$1"
+  if [ -x "$NODE_BIN" ]; then
+    ZC_HEALTH_PORT="$port" "$NODE_BIN" -e '
+      const port = process.env.ZC_HEALTH_PORT;
+      fetch("http://127.0.0.1:" + port + "/health", { signal: AbortSignal.timeout(1000) })
+        .then((r) => process.exit(r.status === 200 ? 0 : 1))
+        .catch(() => process.exit(1));
+    ' >/dev/null 2>&1 && return 0
+    return 1
+  fi
+  if have curl; then
+    curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1
+    return $?
+  fi
+  if have wget; then
+    wget -q -T 1 -O /dev/null "http://127.0.0.1:$port/health" >/dev/null 2>&1
+    return $?
+  fi
+  return 1
+}
+
+port_busy() {
+  local port="$1"
+  if [ -x "$NODE_BIN" ]; then
+    ZC_HEALTH_PORT="$port" "$NODE_BIN" -e '
+      const net = require("node:net");
+      const socket = net.connect(Number(process.env.ZC_HEALTH_PORT), "127.0.0.1");
+      socket.setTimeout(1000);
+      socket.on("connect", () => { socket.destroy(); process.exit(0); });
+      socket.on("timeout", () => { socket.destroy(); process.exit(1); });
+      socket.on("error", () => process.exit(1));
+    ' >/dev/null 2>&1
+    return $?
+  fi
+  (exec 3<>"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1
+}
+
+wait_health() {
+  local port="$1" tries="${2:-60}" i
+  for i in $(seq 1 "$tries"); do
+    health_ok "$port" && return 0
+    sleep 1
+  done
+  return 1
+}
+
+start_caddy() {
+  if [ "$SKIP_CADDY" = 1 ] || [ -z "$CADDY_BIN" ]; then return; fi
+  step "Starting Caddy"
+  if have systemctl && can_root && [ "$CADDY_BIN" = "$(command -v caddy 2>/dev/null || true)" ]; then
+    if as_root systemctl enable --now caddy >/dev/null 2>&1; then
+      as_root systemctl reload caddy >/dev/null 2>&1 || true
+      ok "Caddy service enabled"
+      return
+    fi
+    warn "systemctl could not start caddy; falling back to running it directly"
+  fi
+  if [ -n "$RENDERED_CADDYFILE" ] && [ -f "$RENDERED_CADDYFILE" ]; then
+    mkdir -p logs
+    nohup "$CADDY_BIN" run --config "$RENDERED_CADDYFILE" --adapter caddyfile >>logs/setup-caddy.log 2>&1 &
+    local caddy_pid=$!
+    sleep 1
+    if kill -0 "$caddy_pid" 2>/dev/null; then
+      ok "Caddy starting in background (pid $caddy_pid, log: logs/setup-caddy.log)"
+    else
+      warn "Caddy exited immediately (see logs/setup-caddy.log); continuing gateway-only"
+      SKIP_CADDY=1
+    fi
+  else
+    warn "no rendered Caddyfile available; continuing gateway-only"
+    SKIP_CADDY=1
+  fi
+}
+
 seed_and_start() {
   local port
   port="$(env_value PORT 5050)"
+  case "$port" in
+    ''|*[!0-9]*) fail "PORT in .env is not a number: $port" ;;
+  esac
   if [ "$DRY_RUN" = 1 ]; then
+    plan "check port $port: reuse a healthy gateway, report a busy non-gateway port (change PORT in .env; never kill other processes)"
     plan "seed DB via gateway boot (default admin/user created only when missing)"
     if [ "$SKIP_START" = 0 ]; then
       plan "start gateway (node start.js --start-all -s) and wait for GET /health on port $port"
-      [ "$SKIP_CADDY" = 0 ] && plan "start Caddy (systemctl enable --now caddy, else caddy run with the rendered file)"
+      [ "$SKIP_CADDY" = 0 ] && plan "start Caddy (systemctl when available, else caddy run with the rendered file; failure continues gateway-only)"
     fi
     return
+  fi
+  mkdir -p logs
+  if health_ok "$port"; then
+    ok "gateway already answering on port $port (left running; DB already seeded)"
+    [ "$SKIP_START" = 0 ] && start_caddy
+    return
+  fi
+  if port_busy "$port"; then
+    fail "port $port is already in use by something that is not this gateway. Change PORT in .env (the env port is the only port), or stop that process yourself, then re-run: bash scripts/setup.sh"
   fi
   if [ "$SKIP_START" = 1 ]; then
     step "Seeding DB via boot (no start)"
@@ -251,43 +612,26 @@ seed_and_start() {
     # services, default accounts) is the boot itself.
     PORT="$port" "$NODE_BIN" api.js >logs/setup-seed.log 2>&1 &
     local seed_pid=$!
-    local i
-    for i in $(seq 1 30); do
-      if curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then break; fi
-      sleep 1
-    done
-    kill "$seed_pid" 2>/dev/null || true
-    ok "DB seeded (log: logs/setup-seed.log)"
+    if wait_health "$port" 30; then
+      kill "$seed_pid" 2>/dev/null || true
+      wait "$seed_pid" 2>/dev/null || true
+      ok "DB seeded (log: logs/setup-seed.log)"
+    else
+      kill "$seed_pid" 2>/dev/null || true
+      tail -20 logs/setup-seed.log >&2 || true
+      fail "gateway did not answer /health on port $port during seeding (see logs/setup-seed.log)"
+    fi
     return
   fi
   step "Starting gateway"
-  mkdir -p logs
-  if curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
-    ok "gateway already answering on port $port (left running)"
-  else
-    nohup "$NODE_BIN" start.js --start-all -s >>logs/setup-gateway.log 2>&1 &
-    ok "gateway starting in background (pid $!, log: logs/setup-gateway.log)"
-    local i health=""
-    for i in $(seq 1 60); do
-      health="$(curl -fsS --max-time 1 "http://127.0.0.1:$port/health" 2>/dev/null || true)"
-      [ -n "$health" ] && break
-      sleep 1
-    done
-    [ -n "$health" ] || fail "gateway did not answer /health on port $port (see logs/setup-gateway.log)"
-    ok "gateway healthy (DB seeded by boot)"
+  nohup "$NODE_BIN" start.js --start-all -s >>logs/setup-gateway.log 2>&1 &
+  ok "gateway starting in background (pid $!, log: logs/setup-gateway.log)"
+  if ! wait_health "$port" 60; then
+    tail -20 logs/setup-gateway.log >&2 || true
+    fail "gateway did not answer /health on port $port (see logs/setup-gateway.log)"
   fi
-  if [ "$SKIP_CADDY" = 0 ] && have caddy; then
-    step "Starting Caddy"
-    if have systemctl && can_root; then
-      as_root systemctl enable --now caddy >/dev/null 2>&1 \
-        || warn "systemctl could not start caddy; start it manually"
-      as_root systemctl reload caddy >/dev/null 2>&1 || true
-      ok "Caddy service enabled"
-    elif [ -n "$RENDERED_CADDYFILE" ] && [ -f "$RENDERED_CADDYFILE" ]; then
-      nohup caddy run --config "$RENDERED_CADDYFILE" --adapter caddyfile >>logs/setup-caddy.log 2>&1 &
-      ok "Caddy starting in background (pid $!, log: logs/setup-caddy.log)"
-    fi
-  fi
+  ok "gateway healthy (DB seeded by boot)"
+  start_caddy
 }
 
 print_urls() {
@@ -302,6 +646,9 @@ print_urls() {
   echo "  Health: http://127.0.0.1:$port/health"
   if [ "$SKIP_CADDY" = 0 ]; then
     echo "  Edge:   https://$host:$https_port/   (Caddy TLS; admin stays loopback-only)"
+  else
+    echo "  Edge:   gateway-only (no Caddy). Direct gateway URL above;"
+    echo "          add Caddy later by re-running: bash scripts/setup.sh"
   fi
   echo "  Login:  email + password on the home page (admin -> /admin, user -> /chat)."
   echo "          Change the seeded default password immediately — boot and the"

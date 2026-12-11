@@ -12,28 +12,113 @@ never presented as working.
 
 ---
 
-## Requirements
+## Install or update — one command
 
-- **Node.js 24 or newer** — `node:sqlite` is built in; no npm
-  dependencies to install. Verify with `node -v`.
-- Linux x86_64 (verification in this file was done on this host).
-- `git`, `curl`.
-- An OpenAI-compatible `/v1` endpoint for the model — for example
-  llama.cpp (`llama-server`), or Ollama (`localhost:11434`).
-- Optional, for the TLS edge: Caddy (see below — install steps
-  UNVERIFIED).
+Fresh install on Linux:
 
----
+```bash
+curl -fsSL https://raw.githubusercontent.com/sahonsrabon40-design/zombie/main/scripts/install.sh | bash
+```
 
-## Download
+**Update: run exactly the same command again.** If an install
+already exists it is updated in place — `git pull --ff-only` for a
+git checkout, tarball replacement for a tarball install — and the
+update never overwrites `.env`, `data/`, `logs/`, `cache/` or
+`locks/`. A failed git update never runs `reset --hard`: the
+existing code is kept, the problem is reported, and setup still
+runs. `--force` backs the old directory up (preserving `.env` +
+runtime data) and reinstalls.
+
+Manual alternative:
 
 ```bash
 git clone https://github.com/sahonsrabon40-design/zombie.git
 cd zombie
+bash scripts/install.sh        # update-in-place + setup
+# or only the machine setup, without the update step:
+bash scripts/setup.sh
 ```
 
-Then follow the steps in this file in order — after the download,
-nothing else needs downloading, and no `npm install` is needed.
+What the installer does, in order:
+
+1. Chooses the install directory: `--dir` / `ZC_INSTALL_DIR`, else
+   the checkout you are in, else `~/zombiecoder`.
+2. Fresh install: clones to a temporary directory, validates the
+   tree (`api.js` + `scripts/setup.sh`), then moves it into place —
+   a failed download never leaves a half-clone. Update: fast-forward
+   pull, or tarball replacement preserving operator state.
+3. Runs `scripts/setup.sh`: Node.js 24+ check/install, `.env`
+   created only when missing, Caddy install/configure, Caddyfile
+   rendered from the edge template, DB seeded by gateway boot,
+   gateway started, `/health` awaited, URLs printed.
+4. Prints the home/chat/admin URLs and the first-login next step.
+
+Fallbacks wherever a step can get stuck:
+
+| Stuck point | Fallback |
+|---|---|
+| No `git`, or clone fails | GitHub tarball (`ZC_TARBALL_URL` override) |
+| No `curl` | `wget`, then `python3` (downloads retry 3× with timeouts) |
+| No `tar` | `python3` tarfile extraction |
+| No Node.js 24+ | Official tarball into `~/.local`, checksum verified (x64/arm64); then package-manager `nodejs` with a ≥24 version check |
+| No `sudo` | User-local installs under `~/.local` (Node, Caddy binary) |
+| Caddy cannot install | Gateway-only mode: direct gateway URL printed, add Caddy later by re-running setup |
+| Gateway port busy | Reported with the `PORT` setting to change; other processes are never killed |
+| Existing non-install directory | Refused, not overwritten (`--force` backs it up first) |
+| Network down | Clear error with the manual clone command |
+
+### Start-script options
+
+| Script | Option | Meaning |
+|---|---|---|
+| `install.sh` | `--dir DIR` | Install/update directory |
+| `install.sh` | `--branch NAME` | Git branch (default `main`) |
+| `install.sh` | `--dry-run` | Print the install/update plan, change nothing |
+| `install.sh` | `--check` | Read-only check (existing install: `setup.sh --check`) |
+| `install.sh` | `--force` | Back up a blocking/diverged directory and reinstall |
+| `install.sh` | `--skip-caddy` / `--no-start` / `--yes` | Passed through to `setup.sh` |
+| `setup.sh` | `--dry-run` / `--check` | Print the setup plan, change nothing |
+| `setup.sh` | `--yes` (`-y`) | Non-interactive (assume yes to install prompts) |
+| `setup.sh` | `--skip-caddy` | Gateway only, no Caddy edge |
+| `setup.sh` | `--no-start` | Configure + seed via boot, do not stay running |
+| `start.js` | `--start-all -s` | Rebuild `dist/` and boot the gateway from it |
+| `start.js` | `--build-only` / `--rebuild` | Rebuild only / stop, rebuild, restart, prove `/health` |
+| `start.js` | `--status` / `--health-only` / `--tail` | Live status / health checks / follow today's log |
+| `start.js` | `--config-all -c` | Write `config.json` only |
+| `start.sh` | *(none)* | Check Node ≥24, create `.env` when missing, `exec node start.js --start-all -s` |
+
+Environment overrides: `ZC_INSTALL_DIR`, `ZC_REPO_URL`,
+`ZC_TARBALL_URL`, `ZC_BRANCH`, `ZC_NO_GIT=1` (force the tarball
+path). Run `bash scripts/install.sh --help` or
+`bash scripts/setup.sh --help` for the full text.
+
+**First login:** open `http://127.0.0.1:5050/` (the gateway port is
+the `PORT` env value, default `5050`; Caddy serves the edge on
+80/443 and 404s `/admin*` there — admin is loopback-only). Log in
+with the seeded default admin account and **change the default
+password immediately** — the boot log and the admin panel warn
+until you do. No `npm install` is needed: zero dependencies.
+
+> **UNVERIFIED:** the clone/update/tarball logic is proven with
+> local git/tarball fixtures and dry-runs
+> (`tests/test-install-script.js`); a real package installation and
+> the Caddy TLS handshake on a user machine have not been run in
+> the build environment.
+
+---
+
+## Requirements
+
+- **Linux** (x86_64 verified; arm64 paths are implemented).
+- `bash`, plus `git` **or** one of `curl` / `wget` / `python3`
+  for the tarball fallback.
+- **Node.js 24 or newer** — installed by setup when missing
+  (`node:sqlite` is built in; no npm dependencies). Verify with
+  `node -v`.
+- An OpenAI-compatible `/v1` endpoint for the model — for example
+  llama.cpp (`llama-server`), or Ollama (`localhost:11434`).
+- Optional, for the TLS edge: Caddy (setup installs it when
+  missing; without it the gateway runs gateway-only).
 
 ---
 
@@ -206,22 +291,12 @@ reconciled from the evidence each boot.
 
 ---
 
-## Setup script and login (Phase AY)
+## Login and admin panel (Phase AY)
 
-On a fresh Linux machine, one command does the whole setup —
-Node check/install, Caddy install when missing (guarded,
-idempotent; apt/dnf/pacman), Caddyfile rendered from the edge
-template, `.env` created when missing (never overwritten), DB
-seeded via boot, gateway + Caddy started, URLs printed:
-
-```bash
-bash scripts/setup.sh            # full setup
-bash scripts/setup.sh --dry-run  # print the plan, change nothing
-```
-
-Options: `--check`, `--yes`, `--skip-caddy`, `--no-start`. The
-actual package installation and the Caddy TLS handshake are
-**UNVERIFIED** in the build environment (`bash -n` + dry-run
+Install/update and every start-script option are documented at the
+top of this file ("Install or update — one command"). The actual
+package installation and the Caddy TLS handshake remain
+**UNVERIFIED** in the build environment (fixture + dry-run
 verified).
 
 The home page (`GET /`) has Login / Registration / Chat menus.
@@ -610,7 +685,7 @@ same multipart a browser sends).
 ## Verifying the whole system
 
 ```bash
-bash tools/run-all-tests.sh   # counted suite: 3,958 asserts, 0 fail, 70 files OK
+bash tools/run-all-tests.sh   # counted suite: 3,976 asserts, 0 fail, 71 files OK
 node tools/live-boot-check-startall.js  # boots the real server as proof: LIVE_BOOT_STARTALL_OK
 ```
 

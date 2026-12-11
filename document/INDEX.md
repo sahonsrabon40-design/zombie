@@ -1,7 +1,7 @@
 # Index — zombie (clean repo)
 
 > Only what is in this repo is written here. Numbers are counted.
-> Updated: 2026-12-11.
+> Updated: 2026-12-12.
 > Rule: documents only in `document/` (5 of them), root keeps only
 > `README.md`. No phase documents, no patch folders, no loose
 > markdown here — by design.
@@ -24,7 +24,7 @@
   config → seed → models/agents/personas → start → health → TLS →
   MCP → terminal commands → full system verification. Every command
   is verified (where UNVERIFIED, the README says why).
-- `api.js` — thin entry (4,933 lines). `start.js` / `start.sh` —
+- `api.js` — thin entry (5,587 lines). `start.js` / `start.sh` —
   launcher.
 - `.env.example` — one setting per line. Never commit `.env`.
 - `identity.json` — system identity (ZombieCoder 3.2.1).
@@ -42,9 +42,9 @@
 | `normalizer/` (2) | Provider response normalization |
 | `provider/` (29) | Provider adapters, model registry, health |
 | `public/` (3) | Static shells served at `GET /chat` and `GET /admin` (thin HTML, all features API-based) |
-| `scripts/` (28) | Install/verify/build scripts |
+| `scripts/` (29) | Install/update/setup/verify/build scripts |
 | `skills/` (3) | Skill data + `skills.db` |
-| `tests/` (63) | Counted suite — 3,958 asserts, 0 fail, 70 files OK (+ 8 no-counter files: 5 provider/models + AR + AV + AW; AY 92 inside counters) |
+| `tests/` (65) | Counted suite — 3,976 asserts, 0 fail, 71 files OK (+ 8 no-counter files: 5 provider/models + AR + AV + AW; AY 96 + AZ 18 inside counters) |
 | `tools/` (42) | Live-boot checks, test runner, checkers |
 | `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
 | `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |
