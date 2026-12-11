@@ -2,13 +2,14 @@
 
 > Only what is in this repo is written here. Numbers are counted.
 > Updated: 2026-12-11.
-> Rule: documents only in `document/` (4 of them), root keeps only
+> Rule: documents only in `document/` (5 of them), root keeps only
 > `README.md`. No phase documents, no patch folders, no loose
 > markdown here — by design.
 
-## Documents (4)
+## Documents (5)
 
 - `document/INDEX.md` — this file — the index.
+- `document/LARAVEL-INTEGRATION.md` — Laravel integration — request-method tables + admin token flow (Phase AW — only verified routes).
 - `document/RUNBOOK.md` — the one runbook — what was done, top to
   bottom, in brief.
 - `document/STATUS.md` — current state + open items.
@@ -23,7 +24,7 @@
   config → seed → models/agents/personas → start → health → TLS →
   MCP → terminal commands → full system verification. Every command
   is verified (where UNVERIFIED, the README says why).
-- `api.js` — thin entry (4,655 lines). `start.js` / `start.sh` —
+- `api.js` — thin entry (4,813 lines). `start.js` / `start.sh` —
   launcher.
 - `.env.example` — one setting per line. Never commit `.env`.
 - `identity.json` — system identity (ZombieCoder 3.2.1).
@@ -36,14 +37,14 @@
 | `deploy/` (5) | Caddy template, edge install, tool manifest |
 | `external-mcp/` (13) | External MCP servers (as client) |
 | `external-tools/` (1) | External tool |
-| `lib/` (41) | Foundation: env, auth, paths, sessions, admin routes, service mapping |
+| `lib/` (50) | Foundation: env, auth, paths, sessions, admin routes, service mapping, registration, connectors |
 | `modules/` (91) | Working modules — mission, tools, context, MCP, CORS, pusher |
 | `normalizer/` (2) | Provider response normalization |
 | `provider/` (29) | Provider adapters, model registry, health |
-| `public/` (2) | Static (admin panel — dead code, not wired) |
+| `public/` (3) | Static shells served at `GET /chat` and `GET /admin` (thin HTML, all features API-based) |
 | `scripts/` (28) | Install/verify/build scripts |
 | `skills/` (3) | Skill data + `skills.db` |
-| `tests/` (60) | Counted suite — 3,699 asserts, 0 fail, 68 files OK |
+| `tests/` (62) | Counted suite — 3,795 asserts, 0 fail, 68 files OK (+ 8 no-counter files: 5 provider/models + AR + AV + AW) |
 | `tools/` (42) | Live-boot checks, test runner, checkers |
 | `transport/` (9) | Transport adapter, WebSocket, UDS, gRPC (reference-only) |
 | `universal-adapter/` (9) | Adapter — never touches the main server; comes after the main system |

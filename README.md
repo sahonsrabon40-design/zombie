@@ -264,7 +264,17 @@ will not be shown again**:
 ```
 
 That key goes in the `x-api-key` header (for admin calls). To
-create a new user: `POST /api/admin/users` (admin-only).
+create a new user: `POST /api/admin/users` (admin-only). To let
+someone register themselves: `POST /api/auth/register` (public —
+creates a pending request, never a key); an admin approves it with
+`POST /api/admin/registrations/:id/approve` (the key is shown once)
+or rejects it with `POST /api/admin/registrations/:id/reject`.
+`GET /chat` serves the browser chat page (public, with a userId
+field — every chat call carries the user). `GET /admin` serves the
+admin shell (thin HTML only — every feature is in the API); at the
+public edge it answers 404 by design (see the proxy section) — open
+it on loopback, `http://127.0.0.1:5050/admin`. Full method tables:
+`document/LARAVEL-INTEGRATION.md`.
 
 ---
 
@@ -421,6 +431,8 @@ curl -s http://127.0.0.1:5050/v1/chat/completions \
   -d '{"agentId":"code-guru","messages":[{"role":"user","content":"Say hello"}]}'
 ```
 
+- A browser chat page is served at `GET /chat` (public) — it calls
+  this same endpoint with the user's API key and userId.
 - `agentId` is optional — without it, keyword routing applies
   (for example writing "architecture" routes to `code-guru`).
 - If the client sends a `model` field, the gateway resolves it as
@@ -582,7 +594,7 @@ the new persona reaches the model call).
 | `scripts/` | Install/verify/build scripts |
 | `skills/` | Skill data (`skills.db` binary — obtained separately, see below) |
 | `tests/` / `tools/` | Test suite, live-boot checks, checkers |
-| `document/` | Only 4 docs — `INDEX.md`, `RUNBOOK.md`, `STATUS.md`, `FEATURE-GAP-CHECK.md` |
+| `document/` | Only 5 docs — `INDEX.md`, `RUNBOOK.md`, `STATUS.md`, `FEATURE-GAP-CHECK.md`, `LARAVEL-INTEGRATION.md` |
 
 ---
 
@@ -597,7 +609,13 @@ the new persona reaches the model call).
 - **Live DuckDuckGo search**: verified against a canned server,
   not real DuckDuckGo.
 - **Auto-SSOT**: no refresh/regenerate endpoint (partial).
-- **Admin panel** (`public/admin.html`): dead code, not wired.
+- **Admin panel** (`public/admin.html`): thin shell served at
+  `GET /admin` (loopback-only at the edge — the public edge answers
+  404 by design); every feature is API-based. Live-browser render
+  of `/admin` and `/chat` is UNVERIFIED (HTTP 200 verified only).
+- **Live Laravel app integration**: the method tables in
+  `document/LARAVEL-INTEGRATION.md` are gateway-side truth only —
+  no live Laravel app has integrated against them yet.
 - **MCP-over-HTTP / MCP-over-UDS editor connect**: stated above —
   `POST /mcp` is live, but an editor connecting over HTTP/UDS is
   UNVERIFIED; WebSocket MCP is the working path.

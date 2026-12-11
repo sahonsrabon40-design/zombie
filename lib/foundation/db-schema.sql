@@ -118,19 +118,40 @@ CREATE TABLE IF NOT EXISTS service_models (
   PRIMARY KEY (service, provider, model)
 );
 
--- Connector configs (Phase AV): one row per connector
--- (facebook-ads, messenger, whatsapp). credentials holds
+-- Connector configs (Phase AV, user-scoped in Phase AW): one row per
+-- (connector, user_id). user_id '' is the admin/shared connection;
+-- any other value is that user's own connection. credentials holds
 -- {"fields": [...names...], "values": {field: "enc:v1:..."}} —
 -- every value encrypted with lib/secret-store.js (AES-256-GCM,
 -- same as provider keys); plaintext never lands in this table.
 -- api_base is a plain URL override (default: GRAPH_API_BASE from
 -- the env SSOT); it carries no userinfo, never a token.
 CREATE TABLE IF NOT EXISTS connector_configs (
-  name TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  user_id TEXT NOT NULL DEFAULT '',
   credentials TEXT NOT NULL DEFAULT '{}',
   api_base TEXT NOT NULL DEFAULT '',
   connected INTEGER DEFAULT 0,
-  updated_at INTEGER DEFAULT 0
+  updated_at INTEGER DEFAULT 0,
+  PRIMARY KEY (name, user_id)
+);
+
+-- Registrations (Phase AW): self-registration requests. A row is
+-- PENDING until an admin approves (creates a real user, key shown
+-- once) or rejects it. No key is ever issued from this table and
+-- a registration can never create an admin. contact is whatever
+-- the applicant typed (email or phone); ip is the request IP for
+-- rate-limiting only and is never returned by any route.
+CREATE TABLE IF NOT EXISTS registrations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER DEFAULT 0,
+  decided_at INTEGER DEFAULT 0,
+  decided_by TEXT NOT NULL DEFAULT '',
+  user_id TEXT NOT NULL DEFAULT ''
 );
 
 -- Connector events (Phase AV): inbound webhook events, stored

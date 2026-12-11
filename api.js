@@ -140,6 +140,7 @@ const { getDomainConfig, detectDomain } = require("./lib/domain-config");
 const { loadAgents, resolveAgent, syncAgentPersonas } = require("./modules/agents");
 const adminRoutes = require("./lib/admin-routes");
 const connectors = require("./lib/connectors");
+const registration = require("./lib/registration");
 const { loadAgentFiles } = require("./agent/index");
 const { manifest: toolsManifest } = require("./tools/zombiebd/tools-manifest");
 const createSessionRegistry = require("./lib/session-registry");
@@ -2417,8 +2418,8 @@ function createHttpHandler() {
       // the stored verify_token; POST is checked by HMAC signature,
       // so "public" here means "Meta-authenticated", not open.
       const isPublic =
-        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) ||
-        (req.method === "POST" && url.pathname === "/api/auth/verify") ||
+        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin")) ||
+        (req.method === "POST" && (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/register")) ||
         ((req.method === "GET" || req.method === "POST") &&
           (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook"));
       const isConnect = req.method === "POST" && url.pathname === "/api/connect";
@@ -2480,6 +2481,64 @@ function createHttpHandler() {
           },
         };
         if (await adminRoutes.handle(adminCtx, req, res, url.pathname, req.method)) return;
+      }
+
+      // ── Phase AW: registration (public request + admin decision) ─
+      // POST /api/auth/register is public by necessity (nobody can
+      // register without a key yet) and rate-limited inside the
+      // module; the admin list/approve/reject routes check admin
+      // themselves. The ctx supplies createUser from Phase M auth.
+      if (registration.isRoutingRoute(url.pathname, req.method)) {
+        const regCtx = {
+          readBody: readRawBody,
+          jsonResponse: (r, status, obj) => sendJson(r, status, obj),
+          adminAuthorized: (r) => {
+            const a = state.auth.authenticate(r.headers);
+            return !!(a.ok && a.user && a.user.role === "admin");
+          },
+          adminId: (r) => {
+            const a = state.auth.authenticate(r.headers);
+            return a.ok && a.user ? a.user.id : "";
+          },
+          createUser: (input) => state.auth.createUser(input),
+          db: state.db,
+          log: (level, event, fields) => console.log("[" + level + "] " + event + " " + JSON.stringify(fields || {})),
+        };
+        if (await registration.handle(regCtx, req, res, url.pathname, req.method)) return;
+      }
+
+      // ── Phase AW: user connector routes ──────────────────────
+      // POST/GET/DELETE /api/connectors/:name/* for a user to manage
+      // ONLY their own connections. The gate already authenticated
+      // the caller, so user is set; the module scopes every row by
+      // that id. Webhook and /call routes are owned elsewhere and
+      // are excluded by the module's own gate.
+      if (connectors.user.isRoutingRoute(url.pathname, req.method)) {
+        const userCtx = {
+          readBody: readRawBody,
+          jsonResponse: (r, status, obj) => sendJson(r, status, obj),
+          db: state.db,
+          user,
+          log: (level, event, fields) => console.log("[" + level + "] " + event + " " + JSON.stringify(fields || {})),
+        };
+        if (await connectors.user.handle(userCtx, req, res, url.pathname, req.method)) return;
+      }
+
+      // ── Phase AW: frontend pages ─────────────────────────────
+      // GET /chat and GET /admin serve the thin HTML shells in
+      // public/. Both are public (no secrets live in the HTML);
+      // every API call the pages make carries its own auth. Only
+      // these two fixed filenames are ever served — no path input
+      // reaches the filesystem, so there is no traversal.
+      if (req.method === "GET" && (url.pathname === "/chat" || url.pathname === "/admin")) {
+        try {
+          const html = fs.readFileSync(path.join(APP_ROOT, "public", url.pathname === "/chat" ? "chat.html" : "admin.html"), "utf8");
+          res.writeHead(200, { ...trustHeaders(), "Content-Type": "text/html; charset=utf-8" });
+          res.end(html);
+        } catch (_) {
+          sendJson(res, 404, { error: "page-not-found" });
+        }
+        return;
       }
 
       // ── Phase AV: dual-route connectors ──────────────────────
@@ -2560,6 +2619,7 @@ function createHttpHandler() {
           ok: true, server: "ZombieCoder", version: VERSION,
           endpoints: [
             "GET /health", "GET /api/version",
+            "GET /chat", "GET /admin",
             "GET /v1/models", "GET /api/v0/models", "GET /api/v1/models",
             "POST /v1/chat/completions", "POST /v1/completions", "POST /v1/embeddings",
             "POST /v1/audio/transcriptions", "POST /v1/audio/speech", "POST /v1/video/generations",
@@ -2567,13 +2627,16 @@ function createHttpHandler() {
             "POST /mcp", "POST /api/chat/upload",
             "POST /v1/mission", "POST /api/mission",
             "POST /api/connectors/:connector/call",
+            "GET /api/connectors", "POST /api/connectors/:name/connect", "GET /api/connectors/:name", "DELETE /api/connectors/:name/disconnect",
             "GET /api/connectors/messenger/webhook", "POST /api/connectors/messenger/webhook",
             "GET /api/connectors/whatsapp/webhook", "POST /api/connectors/whatsapp/webhook",
             "GET /api/admin/connectors (admin only)", "POST /api/admin/connectors/:name/connect (admin only)",
             "GET /api/admin/connectors/:name (admin only)", "DELETE /api/admin/connectors/:name/disconnect (admin only)",
             "GET /api/admin/connectors/:name/events (admin only)",
             "POST /api/auth/verify", "POST /api/auth/session", "POST /api/auth/logout",
-            "GET /api/admin/users", "POST /api/admin/users",
+            "POST /api/auth/register", "GET /api/admin/registrations (admin only)", "POST /api/admin/registrations/:id/approve (admin only)", "POST /api/admin/registrations/:id/reject (admin only)",
+            "GET /api/admin/users", "POST /api/admin/users", "PUT /api/admin/users/:id (admin only)", "DELETE /api/admin/users/:id (admin only)",
+            "GET /api/admin/models (admin only)", "POST /api/admin/models (admin only)",
             "GET /api/rate-limit", "POST /api/rate-limit/reset", "GET /api/admin/rate-limits",
             "GET /api/admin/stats", "GET /api/admin/tools", "POST /api/admin/tools",
             "GET /api/admin/providers", "POST /api/admin/providers", "DELETE /api/admin/providers/:id",
