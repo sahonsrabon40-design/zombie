@@ -868,7 +868,7 @@
               <div class="flex items-center justify-between gap-3">
                 <div>
                   <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Zombie Coder Login</h3>
-                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sign in with email and password, or with your API key</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sign in with your email and password</p>
                 </div>
                 <button type="button" onclick="openAuthModal(&#39;login&#39;)" class="rounded-none bg-light-surface-container border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-primary hover:bg-light-surface-container-high">
                   <span data-design-text-token="label-sm">Open Popup</span>
@@ -884,14 +884,11 @@
                   <span class="font-label text-label-lg text-light-on-surface">Password</span>
                   <input type="password" name="password" placeholder="Your password" autocomplete="current-password" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
+
                 <label class="flex flex-col gap-1.5">
-                  <span class="font-label text-label-lg text-light-on-surface">API Key (optional, instead of email)</span>
-                  <input type="password" name="api_key" placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                  <span class="font-label text-label-lg text-light-on-surface">API key</span>
+                  <input type="password" name="api_key" placeholder="zc_…" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
-
-                
-
-                
 
                 <p id="inline-login-status" class="hidden font-body text-body-sm rounded-none px-3 py-2"></p>
 
@@ -1047,14 +1044,11 @@
                   <span class="font-label text-label-lg text-light-on-surface">Password</span>
                   <input type="password" name="password" placeholder="Your password" autocomplete="current-password" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
+
                 <label class="flex flex-col gap-1.5">
-                  <span class="font-label text-label-lg text-light-on-surface">API Key (optional, instead of email)</span>
-                  <input type="password" name="api_key" placeholder="Paste your API key (zc_...)" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                  <span class="font-label text-label-lg text-light-on-surface">API key</span>
+                  <input type="password" name="api_key" placeholder="zc_…" autocomplete="off" class="w-full rounded-none border border-light-outline-variant bg-light-surface-container-low px-4 py-3 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 </label>
-
-      
-
-      
 
       <p id="modal-login-status" class="hidden font-body text-body-sm rounded-none px-3 py-2"></p>
 
@@ -1166,22 +1160,12 @@
       var email = form.email ? form.email.value.trim() : '';
       var password = form.password ? form.password.value : '';
       var apiKey = form.api_key ? form.api_key.value.trim() : '';
-      var url;
-      var payload;
-      if (email || password) {
-        if (!email || !password) {
-          showStatus(statusId, 'Please enter your email and password.', true);
-          return;
-        }
-        url = '/api/auth/login';
-        payload = { email: email, password: password };
-      } else if (apiKey) {
-        url = '/api/auth/verify';
-        payload = { api_key: apiKey };
-      } else {
-        showStatus(statusId, 'Please enter your email and password, or paste your API key.', true);
+      if (!apiKey && (!email || !password)) {
+        showStatus(statusId, 'Enter your email and password, or your API key.', true);
         return;
       }
+      var url = apiKey ? '/api/auth/verify' : '/api/auth/login';
+      var payload = apiKey ? { api_key: apiKey } : { email: email, password: password };
       showStatus(statusId, 'Signing in...', false);
       fetch(url, {
         method: 'POST',
@@ -1205,10 +1189,6 @@
         }
         if (out.status === 429) {
           showStatus(statusId, 'Too many login attempts. Wait a few minutes and try again.', true);
-          return;
-        }
-        if (out.status === 401) {
-          showStatus(statusId, 'Invalid email/password or API key. Check and try again.', true);
           return;
         }
         showStatus(statusId, (out.data && out.data.error) || 'Sign-in failed. Try again.', true);

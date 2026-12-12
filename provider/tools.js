@@ -26,7 +26,6 @@
 //     official docs) — that is adapter-layer work, never server work.
 //   • The normalizer decides HOW tool calls come back (one OpenAI shape).
 
-const openaiAdapter = require("./openai");
 const ollamaAdapter = require("./ollama");
 const geminiAdapter = require("./gemini");
 const toolBudget = require("../lib/tool-budget.js");

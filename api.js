@@ -75,7 +75,7 @@ const {
   buildEnvProviders,
   mergeProviders,
 } = require("./provider/provider-admin/provider-admin");
-const { resolveModel, supportsCapability } = require("./provider/models/model-registry");
+const { resolveModel } = require("./provider/models/model-registry");
 const { isModelMapped, resolveServiceModel, seedServiceGroups } = require("./lib/service-mapping");
 const { checkLeak, stripRealNames } = require("./provider/models/model-mask");
 const { hasLeak, scrubLeak, buildTrustHeaders, HSTS_VALUE } = require("./modules/client-trust/client-trust");
@@ -105,7 +105,8 @@ const { initNoteStore } = require("./lib/note-store");
 const { antiDoteMonitor } = require("./modules/anti-dote");
 const { ensureServerWorkspace, registerWorkspace } = require("./modules/workspace-adapter");
 const { ensureSyllabus, readSyllabus } = require("./modules/syllabus");
-const { interpret: interpretWebInput, WEB_CHANNEL, WebSurfaceError } = require("./modules/web/web-interpreter");
+const webInterpreter = require("./modules/web/web-interpreter");
+const fsScope = require("./lib/fs-scope");
 // Phase Q: usage tracking (P1 gap #22) + tool on/off store (#93) + admin
 // observability (#92/#95/#127).
 const { createUsageTracker } = require("./modules/usage-tracking/usage-tracking");
@@ -162,20 +163,9 @@ const { runDbRetention, RETENTION_INTERVAL_MS } = require("./modules/db-retentio
 // and fitPrompt stay unwired); chat-upload wires gap #118;
 // mcp-protocol wires gap #108.
 const { estimateTokens, estimateMessages } = require("./modules/system-prompt");
-const {
-  saveUpload,
-  resolveAttachments,
-  buildAttachmentParts,
-  AttachmentError,
-  MAX_ATTACHMENTS,
-} = require("./modules/chat-upload");
-const { parseMultipart, parseBoundary, MultipartError } = require("./modules/multipart");
-const {
-  negotiateProtocolVersion,
-  buildInitializeResult,
-  bootstrapWorkspace,
-  PROTOCOL_VERSION,
-} = require("./modules/mcp-protocol");
+const { saveUpload, resolveAttachments, buildAttachmentParts } = require("./modules/chat-upload");
+const { parseMultipart, parseBoundary } = require("./modules/multipart");
+const { negotiateProtocolVersion, buildInitializeResult, bootstrapWorkspace } = require("./modules/mcp-protocol");
 
 const VERSION = require("./package.json").version;
 const APP_ROOT = __dirname;
@@ -628,6 +618,62 @@ function saveAgentTurn(agentId, contextCtx, input, answer) {
   } catch (e) {
     console.warn("[CONTEXT] save agent memory failed: " + (e && e.message ? e.message : String(e)));
   }
+}
+
+function chatToolExecutor() {
+  const local = createBuiltinExecutor().execute;
+  return async (call) => {
+    const result = await local(call);
+    if (!result || result.reason !== "unknown-tool") return result;
+    const reply = await runExternalTool(call.name, call.args);
+    if (process.env.ZC_DEBUG_TOOLS === "1") console.log("[DBG-EXEC] " + call.name + " -> " + JSON.stringify(reply).slice(0, 200));
+    return reply.error ? { ok: false, reason: "tool-failed" } : { ok: true, result: reply.content };
+  };
+}
+
+async function runExternalTool(fullName, args) {
+  let hit;
+  try {
+    hit = externalMcp.getAllTools().find((t) => t.fullName === fullName);
+  } catch (_) {
+    hit = null;
+  }
+  if (!hit) return { error: "unknown-tool" };
+  try {
+    const reply = await externalMcp.call(hit.serverName, hit.name, args && typeof args === "object" ? args : {});
+    if (reply && Array.isArray(reply.content)) return { content: reply.content };
+    return { error: "tool-failed" };
+  } catch (_) {
+    return { error: "tool-failed" };
+  }
+}
+
+function offeredMcpTools(allowedNames) {
+  let list;
+  try {
+    list = externalMcp.getAllTools();
+  } catch (_) {
+    return [];
+  }
+  const out = [];
+  for (const tool of list || []) {
+    const name = typeof tool === "string" ? tool : tool && tool.fullName;
+    if (!name || (allowedNames && !allowedNames.includes(name))) continue;
+    if (state.usage && !state.usage.isToolEnabled(name)) continue;
+    const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : null;
+    const properties = schema && schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+    const params = {};
+    for (const key of Object.keys(properties)) {
+      params[key] = properties[key] && properties[key].type ? properties[key].type : "string";
+    }
+    out.push({
+      name,
+      description: String(tool.description || "External MCP tool " + name).slice(0, 300),
+      required: Array.isArray(schema && schema.required) ? schema.required.filter((k) => typeof k === "string") : [],
+      params,
+    });
+  }
+  return out;
 }
 
 function resolveAgentModel(agentId, modelOverride) {
@@ -1152,8 +1198,8 @@ function validateSampling(body) {
 }
 
 // tool_choice: "auto" (default), "none" (no tools offered), or
-// {type:"function", function:{name}} naming one builtin. Anything else
-// is a 400. The name is checked against the builtin list here; the
+// {type:"function", function:{name}} naming one builtin or one connected
+// MCP tool. Anything else is a 400. The name is checked here; the
 // enabled check runs in runChatLoop against the live overrides.
 function validateToolChoice(body) {
   const tc = body.tool_choice;
@@ -1161,7 +1207,7 @@ function validateToolChoice(body) {
   if (tc === "none") return { ok: true, toolChoice: { mode: "none" } };
   if (typeof tc === "object" && tc.type === "function" && tc.function && typeof tc.function.name === "string") {
     const name = tc.function.name;
-    if (!BUILTIN_TOOLS.some((t) => t.name === name)) {
+    if (!BUILTIN_TOOLS.some((t) => t.name === name) && !offeredMcpTools(null).some((t) => t.name === name)) {
       return { ok: false, code: "invalid_request_error", message: "unknown tool in tool_choice: " + name, param: "tool_choice" };
     }
     return { ok: true, toolChoice: { mode: "function", name } };
@@ -1550,10 +1596,11 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx, openai) {
   const offeredTools = BUILTIN_TOOLS.filter((t) =>
     (!allowedNames || allowedNames.includes(t.name)) &&
     (!state.usage || state.usage.isToolEnabled(t.name)),
-  );
+  ).concat(offeredMcpTools(allowedNames));
   if (openai && openai.toolChoice && openai.toolChoice.mode === "function" && offeredTools.length === 0) {
     return { ok: false, status: 400, error: "tool-disabled", agentId: route.agentId, errorCode: "tool-disabled", errorParam: "tool_choice" };
   }
+  if (process.env.ZC_DEBUG_TOOLS === "1") console.log("[DBG-OFFER] " + offeredTools.map((t) => t.name).join(",") + " | allowed=" + JSON.stringify(allowedNames));
   const session = createSession({ tools: offeredTools, surface: "web-chat" });
   const dispatcherTool = buildDispatcherTool(session);
   // Phase AS: the OpenAI call options travel with the chat function —
@@ -1574,8 +1621,8 @@ async function runChatLoop(body, makeChat, usageCtx, contextCtx, openai) {
   if (dispatcherTool) {
     const loop = createToolLoop({
       chat: chatWithOpts,
-      dispatch: (call) => dispatch(session, call),
-      execute: createBuiltinExecutor().execute,
+      dispatch: (call) => { const r = dispatch(session, call); if (process.env.ZC_DEBUG_TOOLS === "1") console.log("[DBG-DISP] " + JSON.stringify(call) + " -> " + JSON.stringify(r).slice(0, 160)); return r; },
+      execute: chatToolExecutor(),
       maxIterations: 5,
     });
     const looped = await loop.run(startMessages, [dispatcherTool]);
@@ -1849,17 +1896,12 @@ async function executeWsMcpTool(workingDir, tool, args) {
       typeof executed.result === "string" ? executed.result : JSON.stringify(executed.result);
     return { content: [{ type: "text", text }] };
   }
-  if (state.mcp) {
-    const tools = state.mcp.getAllExternalTools();
-    const hit = tools.find((t) => t.name === tool || t.fullName === tool);
-    if (hit) {
-      // Phase Q: an admin-disabled tool is off everywhere, not just on
-      // the chat path — the builtin branch above already checks this.
-      if (state.usage && !state.usage.isToolEnabled(hit.name)) return { error: "tool-disabled" };
-      const r = await state.mcp.callExternalTool(hit.serverName, hit.name, a);
-      if (r && Array.isArray(r.content)) return { content: r.content };
-      return { error: "tool-failed" };
-    }
+  const hit = externalMcp.getAllTools().find((t) => t.name === tool || t.fullName === tool);
+  if (hit) {
+    // Phase Q: an admin-disabled tool is off everywhere, not just on
+    // the chat path — the builtin branch above already checks this.
+    if (state.usage && !state.usage.isToolEnabled(hit.name)) return { error: "tool-disabled" };
+    return runExternalTool(hit.fullName, a);
   }
   return { error: "unknown-tool" };
 }
@@ -2350,10 +2392,8 @@ const MCP_HTTP_SESSION_CAP = 100;
 function mcpToolsList() {
   const tools = BUILTIN_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema || { type: "object", properties: {} } }));
   tools.push({ name: "get_working_dir", description: "The bound working directory name.", inputSchema: { type: "object", properties: {} } });
-  if (state.mcp) {
-    for (const t of state.mcp.getAllExternalTools()) {
-      tools.push({ name: t.fullName || t.name, description: t.description || "", inputSchema: t.inputSchema || { type: "object", properties: {} } });
-    }
+  for (const t of externalMcp.getAllTools()) {
+    tools.push({ name: t.fullName || t.name, description: t.description || "", inputSchema: t.inputSchema || { type: "object", properties: {} } });
   }
   return tools;
 }
@@ -2686,7 +2726,7 @@ function createHttpHandler() {
       // the stored verify_token; POST is checked by HMAC signature,
       // so "public" here means "Meta-authenticated", not open.
       const isPublic =
-        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin" || /^\/chat\/project\/[^/]+$/.test(url.pathname))) ||
+        (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/" || url.pathname === "/chat" || url.pathname === "/admin" || url.pathname === "/client" || /^\/chat\/project\/[^/]+$/.test(url.pathname) || url.pathname.startsWith("/assets/"))) ||
         (req.method === "POST" && (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/login" || url.pathname === "/api/auth/register")) ||
         ((req.method === "GET" || req.method === "POST") &&
           (url.pathname === "/api/connectors/messenger/webhook" || url.pathname === "/api/connectors/whatsapp/webhook"));
@@ -2801,9 +2841,10 @@ function createHttpHandler() {
       // Phase AX: GET /chat/project/:id serves the same chat page;
       // the project id is read from the URL by the page itself.
       const projectMatch = /^\/chat\/project\/([^/]+)$/.exec(url.pathname);
-      if (req.method === "GET" && (url.pathname === "/chat" || url.pathname === "/admin" || projectMatch)) {
+      const PAGE_FILES = { "/admin": "admin.html", "/client": "client.html" };
+      if (req.method === "GET" && (url.pathname === "/chat" || url.pathname === "/admin" || url.pathname === "/client" || projectMatch)) {
         try {
-          const html = fs.readFileSync(path.join(APP_ROOT, "public", url.pathname === "/admin" ? "admin.html" : "chat.html"), "utf8");
+          const html = fs.readFileSync(path.join(APP_ROOT, "public", PAGE_FILES[url.pathname] || "chat.html"), "utf8");
           res.writeHead(200, { ...trustHeaders(), "Content-Type": "text/html; charset=utf-8" });
           res.end(html);
         } catch (_) {
@@ -3041,6 +3082,37 @@ function createHttpHandler() {
         });
         return;
       }
+      // ── Static frontend assets ───────────────────────────────
+      // GET /assets/<file> serves public/assets. Only a basename
+      // matching [A-Za-z0-9._-] is accepted, so request input never
+      // reaches a directory outside public/assets.
+      if (req.method === "GET" && url.pathname.startsWith("/assets/")) {
+        const name = url.pathname.slice("/assets/".length);
+        if (!/^[A-Za-z0-9._-]+$/.test(name)) {
+          sendJson(res, 404, { error: "asset-not-found" });
+          return;
+        }
+        try {
+          const file = fs.readFileSync(path.join(APP_ROOT, "public", "assets", name));
+          const ext = path.extname(name).toLowerCase();
+          const contentType =
+            ext === ".css" ? "text/css; charset=utf-8" :
+            ext === ".js" ? "text/javascript; charset=utf-8" :
+            ext === ".json" ? "application/json; charset=utf-8" :
+            ext === ".svg" ? "image/svg+xml" :
+            "application/octet-stream";
+          res.writeHead(200, {
+            ...trustHeaders(),
+            "Content-Type": contentType,
+            "Cache-Control": "public, max-age=3600",
+          });
+          res.end(file);
+        } catch (_) {
+          sendJson(res, 404, { error: "asset-not-found" });
+        }
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/") {
         // Phase AX: the home page. Browsers (Accept: text/html) get
         // the landing page; API callers (application/json, curl's
@@ -3062,7 +3134,7 @@ function createHttpHandler() {
           ok: true, server: "ZombieCoder", version: VERSION,
           endpoints: [
             "GET /health", "GET /api/version",
-            "GET / (home page, text/html)", "GET /chat", "GET /chat/project/:id", "GET /admin",
+            "GET / (home page, text/html)", "GET /chat", "GET /chat/project/:id", "GET /admin", "GET /client",
             "GET /api/chat/export",
             "GET /v1/models", "GET /api/v0/models", "GET /api/v1/models",
             "POST /v1/chat/completions", "POST /v1/completions", "POST /v1/embeddings",
@@ -3578,9 +3650,10 @@ function createHttpHandler() {
         // Only a known tool can be toggled (a typo would create a useless
         // override). Known = the builtins + the MCP tools the gateway sees.
         const known = new Set(BUILTIN_TOOLS.map((t) => t.name));
-        for (const t of state.mcp.getAllExternalTools()) {
-          const name = typeof t === "string" ? t : (t && t.name);
-          if (typeof name === "string" && name) known.add(name);
+        for (const t of externalMcp.getAllTools()) {
+          for (const name of [t && t.name, t && t.fullName]) {
+            if (typeof name === "string" && name) known.add(name);
+          }
         }
         if (!known.has(tool)) {
           sendJson(res, 400, { error: "unknown-tool", tool });
@@ -4215,7 +4288,7 @@ function createHttpHandler() {
         sendJson(res, 200, {
           ok: true,
           servers,
-          tools: state.mcp.getAllExternalTools(),
+          tools: externalMcp.getAllTools(),
         });
         return;
       }
@@ -4582,7 +4655,18 @@ function createHttpHandler() {
         const runtime = getRuntimeConfig(state.db);
         const redactedRuntime = {};
         for (const [k, v] of Object.entries(runtime)) redactedRuntime[k] = redactSecret(k, v);
-        sendJson(res, 200, { ok: true, keys: rows.map((r) => r.key), runtime: redactedRuntime, note: "values: GET /api/config?key=<key> (secrets are redacted)" });
+        sendJson(res, 200, {
+          ok: true,
+          keys: rows.map((r) => r.key),
+          runtime: redactedRuntime,
+          filesystem: {
+            mode: fsScope.mode(),
+            applied: false,
+            enforced_by: "project-dir-containment",
+            note: "AGENT_FS_SCOPE / ALLOWED_DIRS are declared in .env but no route reads them; every file tool and /api/connect are confined to the project directory by modules/web/working-dir.js",
+          },
+          note: "values: GET /api/config?key=<key> (secrets are redacted)",
+        });
         return;
       }
       // Phase T: POST /api/config (admin-only, gap #8) — mutate one
@@ -4990,8 +5074,8 @@ function createHttpHandler() {
         if (state.contextPack) state.contextPack.updateClientHeartbeat(user ? user.id : "", user ? user.name : "");
         let out;
         try {
-          out = await interpretWebInput({
-            channel: WEB_CHANNEL,
+          out = await webInterpreter.interpret({
+            channel: webInterpreter.WEB_CHANNEL,
             input,
             history: body.history,
             system: body.system,
@@ -5029,7 +5113,7 @@ function createHttpHandler() {
             },
           });
         } catch (e) {
-          if (e instanceof WebSurfaceError) {
+          if (e instanceof webInterpreter.WebSurfaceError) {
             sendJson(res, 400, { error: e.message });
             return;
           }

@@ -109,9 +109,9 @@ async function main() {
     CUSTOM_PROVIDER_2_MODELS: "c2-model",
   });
   check(
-    "buildEnvProviders lists builtins then env custom_N in order",
+    "buildEnvProviders lists env-defined builtins then env custom_N in order",
     JSON.stringify(envList.map((p) => p.id)) ===
-      JSON.stringify(["opencode", "groq", "gemini", "ollama", "ollama_cloud", "custom_2"]),
+      JSON.stringify(["groq", "custom_2"]),
   );
   check(
     "buildEnvProviders parses env model lists",
@@ -120,7 +120,7 @@ async function main() {
   );
   check(
     "buildEnvProviders assigns sequential priorities",
-    envList.map((p) => p.priority).join(",") === "1,2,3,4,5,6",
+    envList.map((p) => p.priority).join(",") === "1,2",
   );
   check(
     "mergeProviders lets env win and appends DB-only ids",
@@ -144,8 +144,10 @@ async function main() {
       envDisabledForId("opencode", {}) === false,
   );
   check(
-    "envDefinesId: builtin always, custom only with env URL",
-    envDefinesId("groq", {}) === true &&
+    "envDefinesId: builtin only when env defines it, custom only with env URL",
+    envDefinesId("groq", {}) === false &&
+      envDefinesId("groq", { GROQ_API_KEY: "k" }) === true &&
+      envDefinesId("ollama", {}) === false &&
       envDefinesId("custom_1", { CUSTOM_PROVIDER_1_URL: "http://127.0.0.1:9/v1" }) === true &&
       envDefinesId("custom_9", {}) === false &&
       envDefinesId("my-provider", {}) === false,
@@ -206,8 +208,13 @@ async function main() {
     check("save rejects a bad id with 400", badId.status === 400 && Array.isArray(badId.errors));
     const noId = await admin.saveProvider({ type: "openai", baseUrl: "http://127.0.0.1:9/v1" });
     check("save requires an id", noId.status === 400);
-    const builtin = await admin.saveProvider({ id: "groq", type: "openai", baseUrl: "http://127.0.0.1:9/v1" });
-    check("save refuses a builtin id as env-defined", builtin.status === 400 && builtin.code === "ENV_DEFINED");
+    const builtin = await makeAdmin(db, {
+      env: { GROQ_API_KEY: "k" },
+      probeModels: okProber(["m1"]),
+    }).saveProvider({ id: "groq", type: "openai", baseUrl: "http://127.0.0.1:9/v1" });
+    check("save refuses an env-defined builtin id", builtin.status === 400 && builtin.code === "ENV_DEFINED");
+    const freeBuiltin = await admin.saveProvider({ id: "ollama", type: "openai", baseUrl: "http://127.0.0.1:9/v1" });
+    check("save allows an env-free builtin id for admin management", freeBuiltin.ok === true);
     const envCustom = makeAdmin(db, {
       env: { CUSTOM_PROVIDER_1_URL: "http://127.0.0.1:9/v1" },
       probeModels: okProber(["m1"]),
@@ -364,7 +371,11 @@ async function main() {
     const admin = makeAdmin(db);
     check("delete of a missing provider is 404", admin.deleteProvider("custom_99").status === 404);
     check("delete of an env provider is 400", admin.deleteProvider("groq").status === 400);
-    check("delete of a builtin DB row is 400", admin.deleteProvider("ollama").status === 400);
+    const builtinRow = admin.deleteProvider("ollama");
+    check(
+      "delete of an env-free builtin DB row is allowed",
+      builtinRow.ok === true && builtinRow.wasCustom === false && getRow(db, "ollama") === undefined,
+    );
     const out = admin.deleteProvider("custom_90");
     check("delete succeeds and reports a custom id", out.ok === true && out.wasCustom === true);
     check("delete removes the provider row", getRow(db, "custom_90") === undefined);

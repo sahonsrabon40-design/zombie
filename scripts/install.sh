@@ -252,6 +252,7 @@ locate_tree() {
 
 fetch_tarball_tree() {
   # Sets FETCHED_TREE to a validated extracted tree inside TMP_ROOT.
+  make_tmp
   local archive="$TMP_ROOT/source.tar.gz" raw="$TMP_ROOT/extract"
   step "Downloading tarball (fallback path)"
   echo "url=$TARBALL_URL"

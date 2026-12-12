@@ -4,8 +4,8 @@
 // the headers, a disallowed origin gets none (never "*"), a preflight
 // on an unknown origin is refused (204, no CORS headers), an allowed
 // origin WITHOUT auth still gets 401 (auth is the boundary, not Origin),
-// the loopback self-origin rule passes a matching Host and refuses a
-// rebinding Host, a "*" entry in the config grants nothing, and the SSE
+// the app origin tracks APP_URL and is never a wildcard, the loopback
+// self-origin rule passes a matching Host and refuses a rebinding Host, a "*" entry in the config grants nothing, and the SSE
 // stream carries the same headers. No provider key is set; the canned
 // provider is keyless loopback.
 //
@@ -143,7 +143,14 @@ async function mainTest() {
   check("cors wired at boot", !!state.cors);
   check("cors allowed list", JSON.stringify(state.cors.allowed) === JSON.stringify([ALLOWED_ORIGIN, "http://localhost:3000"]));
   check("cors refused list holds the star", JSON.stringify(state.cors.refused) === JSON.stringify(["*"]));
-  check("cors app origin empty (no APP_URL set)", state.cors.appOrigin === "");
+  const expectedAppOrigin = (() => {
+    try { return new URL(String(process.env.APP_URL || "").trim()).origin; } catch (_) { return ""; }
+  })();
+  check(
+    "cors app origin follows APP_URL (never a wildcard)",
+    state.cors.appOrigin === expectedAppOrigin && !/\*/.test(state.cors.appOrigin),
+    "appOrigin=" + (state.cors.appOrigin || "<empty>") + " env=" + (expectedAppOrigin || "<unset>"),
+  );
 
   const admin = state.auth.createUser({ name: "phasead-admin", role: "admin" });
   check("test admin created", admin.ok);

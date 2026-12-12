@@ -1308,10 +1308,6 @@
                                 placeholder="Search models, providers, capabilities…"></div><select class="select"
                             id="modelProviderFilter">
                             <option value="all">All providers</option>
-                            <option>Ollama Local</option>
-                            <option>OpenAI Compatible</option>
-                            <option>llama.cpp</option>
-                            <option>OpenCode</option>
                         </select><select class="select" id="modelStatusFilter">
                             <option value="all">All states</option>
                             <option value="enabled">Enabled</option>
@@ -1492,67 +1488,41 @@
                 <section class="view" id="view-memory">
                     <div class="page-head">
                         <div>
-                            <h1 class="page-title">Memory &amp; prompt cache</h1>
-                            
+                            <h1 class="page-title">Project memory</h1>
                         </div>
                         <div style="display:flex;gap:7px;flex-wrap:wrap">
-                            <button class="btn" id="memoryRefresh">↻ Refresh</button>
-                            <button class="btn green" id="memoryProbe">Run self-test</button>
-                            <button class="btn" id="memoryPointers">Publish descriptors</button>
-                            <button class="btn danger" id="memoryClear">Clear cache</button>
+                            <input class="field mono" id="memoryProject" placeholder="project slug" style="min-width:180px">
+                            <button class="btn green" id="memoryRefresh">Load</button>
                         </div>
                     </div>
                     <div class="grid stats">
                         <div class="panel stat">
-                            <div class="stat-label">Cache mode</div>
-                            <div class="stat-value" style="font-size:18px;margin-top:10px"><span class="tag" id="memoryMode">—</span></div>
-                            <div class="stat-note" id="memoryModeNote">GATEWAY_PROMPT_CACHE</div>
+                            <div class="stat-label">Project</div>
+                            <div class="stat-value" style="font-size:18px;margin-top:10px"><span class="tag" id="memoryMode">-</span></div>
+                            <div class="stat-note" id="memoryModeNote">GET /api/memory?project=&lt;slug&gt;</div>
                         </div>
                         <div class="panel stat">
-                            <div class="stat-label">Entries / stored</div>
-                            <div class="stat-value" id="memoryEntries">—</div>
-                            <div class="stat-note" id="memoryBytes">— bytes</div>
+                            <div class="stat-label">Current session</div>
+                            <div class="stat-value" id="memoryEntries">-</div>
+                            <div class="stat-note" id="memoryBytes">-</div>
                         </div>
                         <div class="panel stat">
-                            <div class="stat-label">Hits / lookups</div>
-                            <div class="stat-value" id="memoryHits">—</div>
-                            <div class="stat-note" id="memoryHitRate">hit rate —</div>
+                            <div class="stat-label">Total sessions</div>
+                            <div class="stat-value" id="memoryHits">-</div>
+                            <div class="stat-note" id="memoryHitRate">last accessed -</div>
                         </div>
                         <div class="panel stat">
-                            <div class="stat-label">DB + WAL size</div>
-                            <div class="stat-value" id="memoryDbSize">—</div>
-                            <div class="stat-note" id="memoryWalSize">WAL —</div>
+                            <div class="stat-label">Archived</div>
+                            <div class="stat-value" id="memoryDbSize">-</div>
+                            <div class="stat-note" id="memoryWalSize">sessions</div>
                         </div>
                     </div>
                     <div class="panel" style="margin-top:16px">
-                        <div class="panel-head">
-                            <div>
-                                <div class="panel-title">Provider descriptors</div>
-                                <div class="panel-desc mono" id="memoryPointerDir">Publish descriptors to create JSON pointer files.</div>
-                            </div>
-                        </div>
+                        <div class="panel-head"><div><div class="panel-title">Recent context</div><div class="panel-desc">Archived session summaries for this project (newest first).</div></div></div>
                         <div class="table-wrap" style="border:0">
                             <table>
-                                <thead><tr><th>PROVIDER</th><th>TIER</th><th>TRANSPORT</th><th>SOCKET / TARGET</th><th>SIZE</th><th>UPDATED</th></tr></thead>
-                                <tbody id="memoryPointerTable"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="panel" style="margin-top:16px">
-                        <div class="panel-head"><div><div class="panel-title">Newest cache entries</div><div class="panel-desc">Prompt previews and keys; full responses stay in SQLite.</div></div></div>
-                        <div class="table-wrap" style="border:0">
-                            <table>
-                                <thead><tr><th>KEY</th><th>PROVIDER / MODEL</th><th>PREVIEW</th><th>STREAM</th><th>HITS</th><th>BYTES</th><th>AGE</th></tr></thead>
+                                <thead><tr><th>AGE</th><th>SESSION</th><th>SUMMARY</th><th>TAGS</th></tr></thead>
                                 <tbody id="memoryEntriesTable"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="panel" style="margin-top:16px">
-                        <div class="panel-head"><div><div class="panel-title">Recent memory events</div><div class="panel-desc">store · hit · evict · probe · pointer · clear</div></div></div>
-                        <div class="table-wrap" style="border:0">
-                            <table>
-                                <thead><tr><th>TIME</th><th>EVENT</th><th>PROVIDER</th><th>MODEL</th><th>BYTES</th><th>DETAIL</th></tr></thead>
-                                <tbody id="memoryEventsTable"></tbody>
                             </table>
                         </div>
                     </div>
@@ -1646,8 +1616,6 @@
                                 <select class="select" id="logFile" style="min-width:190px">
                                     <option value="access">access.jsonl</option>
                                     <option value="gateway">gateway.jsonl</option>
-                                    <option value="llama-server">llama-server.jsonl</option>
-                                    <option value="llama-model">llama-model.log</option>
                                 </select>
                                 <button class="btn small" id="logFileRefresh">↻ Tail</button>
                             </div>
@@ -1750,7 +1718,7 @@
                         <div class="form-grid"><div class="form-row"><label>LANGUAGE / TRANSPORT</label><select class="field" id="transportChoice"><option value="curl">cURL · TCP</option><option value="python">Python · TCP</option><option value="php">PHP · TCP</option><option value="typescript">TypeScript · TCP</option><option value="uds-curl">cURL · Unix socket</option><option value="uds-python">Python · Unix socket</option><option value="uds-php">PHP · Unix socket</option><option value="uds-typescript">TypeScript · Unix socket</option></select></div><div class="form-row"><label>MODEL</label><select class="field mono" id="transportModel"></select></div><div class="form-row"><label>GATEWAY UNIX SOCKET</label><input class="field mono" id="transportSocket" value="/tmp/gateway.sock"></div></div>
                         <pre id="transportCode" class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#111517;border:1px solid #30363a;padding:14px;border-radius:6px"></pre><button class="btn" id="transportCopy">Copy example</button>
                     </div></div>
-                    <div class="panel" style="margin-top:14px"><div class="panel-head"><div class="panel-title">Register an outbound UDS provider</div></div><div class="panel-body"><pre id="transportUdsAdmin" class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#111517;border:1px solid #30363a;padding:14px;border-radius:6px"># server/.env\nCP_LLAMA_UDS_KIND=llamacpp\nCP_LLAMA_UDS_BASE_URL=http://localhost\nCP_LLAMA_UDS_TRANSPORT=uds\nCP_LLAMA_UDS_SOCKET=/run/llama/llama.sock\nCP_LLAMA_UDS_CAPS=tools\n\n# Or create through the admin API (provider and models persist in SQLite)\ncurl -X POST __GATEWAY_BASE__/admin/providers -H 'content-type: application/json' -d '{"id":"llama-uds","kind":"llamacpp","base_url":"http://localhost","transport":"uds","socket_path":"/run/llama/llama.sock","caps":["tools"]}'\ncurl -X POST __GATEWAY_BASE__/admin/providers/llama-uds/sync</pre></div></div>
+                    <div class="panel" style="margin-top:14px"><div class="panel-head"><div class="panel-title">Register an outbound UDS provider</div></div><div class="panel-body"><pre id="transportUdsAdmin" class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#111517;border:1px solid #30363a;padding:14px;border-radius:6px"># Register any UDS provider through the admin API (stored in SQLite)\ncurl -X POST __GATEWAY_BASE__/api/admin/providers -H 'content-type: application/json' -d '{"action":"save","id":"provider-example","name":"Provider Example","type":"openai","baseUrl":"http://localhost","socketPath":"/run/provider/provider.sock","enabled":true}'\ncurl -X POST __GATEWAY_BASE__/api/admin/providers -H 'content-type: application/json' -d '{"action":"sync","id":"provider-example"}'</pre></div></div>
                 </section>
                 <section class="view" id="view-mcp"><div class="page-head"><div><h1 class="page-title">MCP tools</h1></div><button class="btn" id="mcpRefresh">↻ Refresh</button></div><div class="grid stats"><div class="panel stat"><div class="stat-label">MCP status</div><div class="stat-value" id="mcpEnabled">—</div></div><div class="panel stat"><div class="stat-label">Tool calls</div><div class="stat-value" id="mcpCalls">—</div></div><div class="panel stat"><div class="stat-label">Failed calls</div><div class="stat-value" id="mcpFailed">—</div></div></div><div class="panel"><div class="panel-head"><div class="panel-title">MCP service</div><button class="btn green" id="mcpToggle">Enable / disable</button></div><div class="table-wrap" style="border:0"><table><thead><tr><th>TOOL</th><th>CALLS</th><th>FAILED</th><th>LAST CALL</th></tr></thead><tbody id="mcpTools"></tbody></table></div></div><div class="panel" style="margin-top:16px"><div class="panel-head"><div class="panel-title">Connected clients</div><a class="btn" href="/client" target="_blank" rel="noopener">Open /client ↗</a></div><div class="table-wrap" style="border:0"><table><thead><tr><th>CLIENT</th><th>SESSION</th><th>TRANSPORT</th><th>REQUESTS</th><th>TOOLS USED</th><th>LAST SEEN</th></tr></thead><tbody id="mcpClients"></tbody></table></div></div></section>
                 <section class="view" id="view-settings">
@@ -1880,13 +1848,13 @@
         $('#apiPath').onchange=()=>{applyRouteBody()};
         $('#apiModel').onchange=()=>applyRouteBody();
         const transportSamples = {
-            curl: b => `# OpenAI-compatible model list\ncurl -fsS ${b}/v1/models\n\n# Non-streaming chat\ncurl -fsS ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"Say ready."}],"max_tokens":32}'\n\n# Streaming chat\ncurl -N ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"Count to three."}],"stream":true}'\n\n# Tool call request\ncurl -fsS ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"What is 2+2?"}],"tools":[{"type":"function","function":{"name":"calculator","description":"Calculate arithmetic","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}],"tool_choice":"auto"}'`,
-            python: b => `from openai import OpenAI\nclient = OpenAI(base_url="${b}/v1", api_key="local")\n\n# Non-streaming\nr = client.chat.completions.create(model="ollama/lfm3:1.7b", messages=[{"role":"user","content":"Say ready."}], max_tokens=32)\nprint(r.choices[0].message.content)\n\n# Streaming\nfor part in client.chat.completions.create(model="ollama/lfm3:1.7b", messages=[{"role":"user","content":"Count to three."}], stream=True):\n    print(part.choices[0].delta.content or "", end="", flush=True)\n\n# Tool calling\nr = client.chat.completions.create(model="ollama/lfm3:1.7b", messages=[{"role":"user","content":"What is 2+2?"}], tools=[{"type":"function","function":{"name":"calculator","description":"Calculate arithmetic","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}], tool_choice="auto")\nprint(r.choices[0].message.tool_calls)`,
-            php: b => `<?php\n$base = '${b}/v1/chat/completions';\n$payload = ['model'=>'ollama/lfm3:1.7b','messages'=>[['role'=>'user','content'=>'Say ready.']],'max_tokens'=>256];\n$ch = curl_init($base);\ncurl_setopt_array($ch, [CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_POSTFIELDS=>json_encode($payload)]);\n$response = curl_exec($ch);\nif ($response === false) throw new RuntimeException(curl_error($ch));\necho json_decode($response, true)['choices'][0]['message']['content'];\ncurl_close($ch);\n?>`,
-            typescript: b => `// Vercel AI SDK\nimport { generateText, streamText } from 'ai';\nimport { createOpenAICompatible } from '@ai-sdk/openai-compatible';\n\nconst gateway = createOpenAICompatible({name:'zombie-gateway',baseURL:'${b}/v1',apiKey:'local'});\nconst result = await generateText({model:gateway('ollama/lfm3:1.7b'),prompt:'Say ready.'});\nconsole.log(result.text);\n\nconst streamed = streamText({model:gateway('ollama/lfm3:1.7b'),prompt:'Count to three.'});\nfor await (const part of streamed.textStream) process.stdout.write(part);\n\n// For function tools, use the AI SDK tools option; provider tool support is model-dependent.`,
-            'uds-curl': s => `# Model list\ncurl --unix-socket '${s}' http://localhost/v1/models\n\n# Non-streaming\ncurl --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"Say ready."}],"max_tokens":32}'\n\n# Streaming\ncurl -N --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"Count to three."}],"stream":true}'\n\n# Tool call\ncurl --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"ollama/lfm3:1.7b","messages":[{"role":"user","content":"What is 2+2?"}],"tools":[{"type":"function","function":{"name":"calculator","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}],"tool_choice":"auto"}'`,
-            'uds-python': s => `import httpx\nfrom openai import OpenAI\n\nhttp = httpx.Client(transport=httpx.HTTPTransport(uds='${s}'))\nclient = OpenAI(base_url='http://localhost/v1', api_key='local', http_client=http)\nprint(client.chat.completions.create(model='ollama/lfm3:1.7b', messages=[{'role':'user','content':'Say ready.'}], max_tokens=32).choices[0].message.content)\n# Set stream=True to iterate an SSE response.`,
-            'uds-php': s => `<?php\n$ch = curl_init('http://localhost/v1/chat/completions');\ncurl_setopt_array($ch, [CURLOPT_UNIX_SOCKET_PATH=>'${s}', CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_POSTFIELDS=>json_encode(['model'=>'ollama/lfm3:1.7b','messages'=>[['role'=>'user','content'=>'Say ready.']],'max_tokens'=>256])]);\necho curl_exec($ch); curl_close($ch);\n?>`,
+            curl: b => `# OpenAI-compatible model list\ncurl -fsS ${b}/v1/models\n\n# Non-streaming chat\ncurl -fsS ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"Say ready."}],"max_tokens":32}'\n\n# Streaming chat\ncurl -N ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"Count to three."}],"stream":true}'\n\n# Tool call request\ncurl -fsS ${b}/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"What is 2+2?"}],"tools":[{"type":"function","function":{"name":"calculator","description":"Calculate arithmetic","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}],"tool_choice":"auto"}'`,
+            python: b => `from openai import OpenAI\nclient = OpenAI(base_url="${b}/v1", api_key="local")\n\n# Non-streaming\nr = client.chat.completions.create(model="your-model", messages=[{"role":"user","content":"Say ready."}], max_tokens=32)\nprint(r.choices[0].message.content)\n\n# Streaming\nfor part in client.chat.completions.create(model="your-model", messages=[{"role":"user","content":"Count to three."}], stream=True):\n    print(part.choices[0].delta.content or "", end="", flush=True)\n\n# Tool calling\nr = client.chat.completions.create(model="your-model", messages=[{"role":"user","content":"What is 2+2?"}], tools=[{"type":"function","function":{"name":"calculator","description":"Calculate arithmetic","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}], tool_choice="auto")\nprint(r.choices[0].message.tool_calls)`,
+            php: b => `<?php\n$base = '${b}/v1/chat/completions';\n$payload = ['model'=>'your-model','messages'=>[['role'=>'user','content'=>'Say ready.']],'max_tokens'=>256];\n$ch = curl_init($base);\ncurl_setopt_array($ch, [CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_POSTFIELDS=>json_encode($payload)]);\n$response = curl_exec($ch);\nif ($response === false) throw new RuntimeException(curl_error($ch));\necho json_decode($response, true)['choices'][0]['message']['content'];\ncurl_close($ch);\n?>`,
+            typescript: b => `// Vercel AI SDK\nimport { generateText, streamText } from 'ai';\nimport { createOpenAICompatible } from '@ai-sdk/openai-compatible';\n\nconst gateway = createOpenAICompatible({name:'zombie-gateway',baseURL:'${b}/v1',apiKey:'local'});\nconst result = await generateText({model:gateway('your-model'),prompt:'Say ready.'});\nconsole.log(result.text);\n\nconst streamed = streamText({model:gateway('your-model'),prompt:'Count to three.'});\nfor await (const part of streamed.textStream) process.stdout.write(part);\n\n// For function tools, use the AI SDK tools option; provider tool support is model-dependent.`,
+            'uds-curl': s => `# Model list\ncurl --unix-socket '${s}' http://localhost/v1/models\n\n# Non-streaming\ncurl --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"Say ready."}],"max_tokens":32}'\n\n# Streaming\ncurl -N --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"Count to three."}],"stream":true}'\n\n# Tool call\ncurl --unix-socket '${s}' http://localhost/v1/chat/completions -H 'content-type: application/json' -d '{"model":"your-model","messages":[{"role":"user","content":"What is 2+2?"}],"tools":[{"type":"function","function":{"name":"calculator","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}}],"tool_choice":"auto"}'`,
+            'uds-python': s => `import httpx\nfrom openai import OpenAI\n\nhttp = httpx.Client(transport=httpx.HTTPTransport(uds='${s}'))\nclient = OpenAI(base_url='http://localhost/v1', api_key='local', http_client=http)\nprint(client.chat.completions.create(model='your-model', messages=[{'role':'user','content':'Say ready.'}], max_tokens=32).choices[0].message.content)\n# Set stream=True to iterate an SSE response.`,
+            'uds-php': s => `<?php\n$ch = curl_init('http://localhost/v1/chat/completions');\ncurl_setopt_array($ch, [CURLOPT_UNIX_SOCKET_PATH=>'${s}', CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_POSTFIELDS=>json_encode(['model'=>'your-model','messages'=>[['role'=>'user','content'=>'Say ready.']],'max_tokens'=>256])]);\necho curl_exec($ch); curl_close($ch);\n?>`,
             'uds-typescript': s => `import OpenAI from 'openai';\nimport { Agent, setGlobalDispatcher } from 'undici';\n\n// Node's standard fetch/OpenAI SDK does not support UDS directly. Use curl or a UDS-capable HTTP client; this gateway listener is ${s}.\n// For TypeScript, call the TCP listener or use a library that provides an undici UnixSocket dispatcher.\nconst client = new OpenAI({baseURL:'${state.base}/v1',apiKey:'local'}); // TCP fallback\nconsole.log(await client.models.list());`
         };
         function renderTransportExample() {
@@ -1895,7 +1863,7 @@
             const target = isUds ? ($('#transportSocket').value.trim() || '/tmp/gateway.sock') : state.base.replace(/\/$/, '');
             const transportSelect=$('#transportModel'),previous=transportSelect.value; transportSelect.innerHTML=models.filter(m=>m.enabled&&m.providerEnabled).map(m=>`<option value="${esc(m.id)}">${esc(m.id)}</option>`).join('')||'<option value="">No enabled models</option>'; if(models.some(m=>m.id===previous&&m.enabled&&m.providerEnabled))transportSelect.value=previous; const model=transportSelect.value||(models.find(m=>m.enabled&&m.providerEnabled)||{}).id||'provider/model';
             $('#transportBase').textContent = (isUds ? 'UDS · local socket' : target) + ' · model ' + model;
-            $('#transportCode').textContent = transportSamples[key](target).replaceAll('ollama/lfm3:1.7b', model);
+            $('#transportCode').textContent = transportSamples[key](target).replaceAll('your-model', model);
             const udsDocs = $('#transportUdsAdmin');
             if (!udsDocs.dataset.template) udsDocs.dataset.template = udsDocs.textContent;
             udsDocs.textContent = udsDocs.dataset.template.replace(/__GATEWAY_BASE__/g, state.base.replace(/\/$/, ''));
@@ -1958,43 +1926,43 @@
             renderRuntime(); renderModels(); renderDashboard();
         }
 
+        const MEMORY_PROJECT_KEY = 'zg.memoryProject';
+        function memoryProjectSlug() {
+            const el = $('#memoryProject');
+            const saved = String((el && el.value) || '').trim() || localStorage.getItem(MEMORY_PROJECT_KEY) || '';
+            if (saved) localStorage.setItem(MEMORY_PROJECT_KEY, saved);
+            return saved;
+        }
         async function loadMemory() {
-            const mode = $('#memoryMode');
-            if (mode) { mode.textContent = 'PROJECT'; mode.className = 'tag'; }
-            const note = $('#memoryModeNote');
-            if (note) note.textContent = 'Project memory: GET /api/memory?project=<slug>';
+            const slug = memoryProjectSlug();
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-            set('memoryEntries', '—'); set('memoryBytes', '—'); set('memoryHits', '—'); set('memoryHitRate', '—');
-        }
-
-        function renderMemory(snap, entries, events) {
             const mode = $('#memoryMode');
-            if (mode) {
-                mode.textContent = snap.mode === 'on' ? 'ON · exact match' : 'OFF';
-                mode.className = 'tag ' + (snap.mode === 'on' ? 'green' : 'red');
+            if (mode) { mode.textContent = slug || 'no project'; mode.className = 'tag ' + (slug ? 'green' : 'red'); }
+            if (!slug) {
+                set('memoryModeNote', 'Enter a project slug and press Load');
+                set('memoryEntries', '-'); set('memoryBytes', '-');
+                set('memoryHits', '-'); set('memoryHitRate', 'last accessed -');
+                set('memoryDbSize', '-'); set('memoryWalSize', 'sessions');
+                $('#memoryEntriesTable').innerHTML = '<tr><td colspan="4" style="text-align:center;color:#7b878e">No project selected.</td></tr>';
+                return;
             }
-            $('#memoryModeNote').textContent = 'TTL ' + (snap.ttl_ms ? Math.round(snap.ttl_ms / 3600000) + 'h' : 'never') + ' · max ' + num(snap.max_entries) + ' entries';
-            $('#memoryEntries').textContent = num(snap.entries);
-            $('#memoryBytes').textContent = fmtBytes(snap.bytes) + ' stored · ' + fmtBytes(snap.bytes_written) + ' written';
-            $('#memoryHits').textContent = num(snap.hits) + ' / ' + num(snap.lookups);
-            $('#memoryHitRate').textContent = 'hit rate ' + (Number(snap.hit_rate || 0) * 100).toFixed(1) + '% · last ' + rel(snap.last_hit_at);
-            $('#memoryDbSize').textContent = fmtBytes(snap.db_bytes);
-            $('#memoryWalSize').textContent = 'WAL ' + fmtBytes(snap.wal_bytes) + ' · ' + num(snap.stores) + ' stores';
-            $('#memoryPointerDir').textContent = snap.pointer_dir ? 'Pointer directory: ' + snap.pointer_dir : 'No pointer directory yet.';
-
-            const pointers = snap.pointers || [];
-            $('#memoryPointerTable').innerHTML = pointers.length ? pointers.map(p => `<tr><td class="mono">${esc(p.provider_id)}</td><td><span class="tag ${p.tier === 'descriptor' ? 'green' : p.tier === 'uds' ? 'softgreen' : ''}">${esc(p.tier)}</span></td><td>${esc(p.transport)}</td><td class="mono" style="font-size:11px">${esc(p.socket_path || p.target || '—')}</td><td>${p.size_bytes === null || p.size_bytes === undefined ? '—' : fmtBytes(p.size_bytes)}</td><td>${rel(p.updated_at)}</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:#7b878e">No descriptors published yet. Press “Publish descriptors”.</td></tr>';
-
-            $('#memoryEntriesTable').innerHTML = entries.length ? entries.map(e => `<tr><td class="mono" style="font-size:11px" title="${esc(e.key)}">${esc(String(e.key).slice(0, 12))}…</td><td>${esc(e.provider_id)}<br><span style="color:#7b878e">${esc(e.model_id)}</span></td><td style="font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.prompt_preview || '')}">${esc(e.prompt_preview || '—')}</td><td>${e.stream ? 'SSE' : 'JSON'}</td><td>${num(e.hits)}</td><td>${fmtBytes(e.response_bytes)}</td><td>${rel(e.created_at)}</td></tr>`).join('') : '<tr><td colspan="7" style="text-align:center;color:#7b878e">No cached entries yet — send the same request twice.</td></tr>';
-
-            $('#memoryEventsTable').innerHTML = events.length ? events.map(e => `<tr><td>${clock(e.ts)}</td><td><span class="tag ${e.event === 'hit' ? 'green' : e.event === 'evict' || e.event === 'clear' ? 'red' : ''}">${esc(e.event)}</span></td><td>${esc(e.provider_id || '—')}</td><td>${esc(e.model_id || '—')}</td><td>${fmtBytes(e.bytes)}</td><td style="font-size:11px">${esc(e.detail || '')}</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:#7b878e">No memory events yet.</td></tr>';
+            const out = await api('/api/memory?project=' + encodeURIComponent(slug));
+            const st = (out && out.state) || {};
+            const session = st.current_session || {};
+            const index = st.session_index || {};
+            const recent = Array.isArray(st.recent_context) ? st.recent_context.slice().reverse() : [];
+            set('memoryModeNote', 'GET /api/memory?project=' + slug);
+            set('memoryEntries', session.id ? String(session.message_count || 0) + ' msgs' : 'no session');
+            set('memoryBytes', session.id ? 'session ' + String(session.id).slice(0, 10) : 'started -');
+            set('memoryHits', String(index.total_sessions || 0));
+            set('memoryHitRate', 'last accessed ' + (index.last_accessed ? rel(index.last_accessed) : '-'));
+            set('memoryDbSize', String(index.total_archived || 0));
+            set('memoryWalSize', 'sessions archived');
+            $('#memoryEntriesTable').innerHTML = recent.length
+                ? recent.map(c => '<tr><td>' + esc(rel(c.timestamp)) + '</td><td class="mono" style="font-size:11px">' + esc(String(c.session_id || '').slice(0, 12)) + '</td><td>' + esc(c.summary || '-') + '</td><td>' + ((c.tags || []).map(t => '<span class="tag">' + esc(t) + '</span>').join(' ') || '-') + '</td></tr>').join('')
+                : '<tr><td colspan="4" style="text-align:center;color:#7b878e">No archived context for this project yet.</td></tr>';
         }
-
-        $('#memoryRefresh').onclick = () => loadMemory().then(() => toast('Memory refreshed')).catch(e => toast('Memory failed: ' + e.message));
-        $('#memoryProbe').onclick = () => toast('Memory self-test is not available on this gateway — project memory lives at GET /api/memory?project=<slug>.');
-        $('#memoryPointers').onclick = () => toast('Descriptor publishing is not available on this gateway.');
-        $('#memoryClear').onclick = () => toast('Clearing the prompt cache is not available on this gateway.');
-
+        $('#memoryRefresh').onclick = () => loadMemory().then(() => toast('Project memory loaded')).catch(e => toast('Memory failed: ' + e.message));
         async function loadRequests() {
             const body = await api('/api/admin/stats');
             requests = (body.recentRequests || []).map(r => {

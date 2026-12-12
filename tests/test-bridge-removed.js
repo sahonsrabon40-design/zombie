@@ -98,10 +98,15 @@ check('builtinConfig("bridge") is null', builtinConfig("bridge") === null);
 const { buildEnvProviders } = require("../provider/provider-admin/provider-admin");
 const envIds = buildEnvProviders({}).map((p) => p.id);
 check(
-  "buildEnvProviders lists no bridge id",
-  envIds.indexOf("bridge") === -1 &&
-    JSON.stringify(envIds) ===
-      JSON.stringify(["opencode", "groq", "gemini", "ollama", "ollama_cloud"]),
+  "buildEnvProviders lists no bridge id and no unconfigured builtin",
+  envIds.indexOf("bridge") === -1 && envIds.length === 0,
+);
+const configuredIds = buildEnvProviders({
+  GROQ_BASE: "http://127.0.0.1:9/v1",
+}).map((p) => p.id);
+check(
+  "buildEnvProviders lists only the env-defined builtin",
+  JSON.stringify(configuredIds) === JSON.stringify(["groq"]),
 );
 
 const envExample = read(".env.example");

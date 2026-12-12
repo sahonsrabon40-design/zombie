@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZombieCoder · এজেন্ট × মডেল × MCP — যাচাই রিপোর্ট</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#12161b; --panel-2:#161b21; --line:#242c35;
+    --ink:#e6edf3; --muted:#8b98a5; --dim:#5f6b78;
+    --ok:#3fb950; --ok-bg:rgba(63,185,80,.12);
+    --warn:#d29922; --warn-bg:rgba(210,153,34,.12);
+    --bad:#f85149; --bad-bg:rgba(248,81,73,.12);
+    --wait:#58a6ff; --wait-bg:rgba(88,166,255,.12);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: "Segoe UI", "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;font-size:15px}
+  a{color:#79c0ff}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 22px 80px}
+  header.hero{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#151b22,#101418);padding:26px 28px;margin-bottom:22px}
+  .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  h1{font-size:27px;margin:8px 0 6px;line-height:1.3}
+  .sub{color:var(--muted);margin:0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  .chip{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--muted);background:#0e1216}
+  .chip b{color:var(--ink);font-weight:600}
+  .banner{border-radius:12px;padding:14px 18px;margin:18px 0;border:1px solid var(--warn);background:var(--warn-bg)}
+  .banner.wait{border-color:var(--wait);background:var(--wait-bg)}
+  .banner strong{display:block;margin-bottom:4px}
+  section{margin-top:34px}
+  h2{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .n{font-family:var(--mono);font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+  .lead{color:var(--muted);margin:0 0 14px;max-width:900px}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  thead th{background:var(--panel-2);text-align:left;font-size:12.5px;letter-spacing:.02em;color:var(--muted);padding:11px 12px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+  tbody td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#151a20}
+  code,.mono{font-family:var(--mono);font-size:12.5px}
+  .uid{font-family:var(--mono);font-size:12.5px;color:#79c0ff}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px;border:1px solid;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:var(--ok-bg);border-color:rgba(63,185,80,.4)}
+  .pill.wait{color:var(--wait);background:var(--wait-bg);border-color:rgba(88,166,255,.4)}
+  .pill.warn{color:var(--warn);background:var(--warn-bg);border-color:rgba(210,153,34,.4)}
+  .pill.bad{color:var(--bad);background:var(--bad-bg);border-color:rgba(248,81,73,.4)}
+  .pill.mute{color:var(--muted);background:#0e1216;border-color:var(--line)}
+  .fp{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .fp .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
+  .card h3{margin:0 0 6px;font-size:14.5px}
+  .card p{margin:0;color:var(--muted);font-size:13.5px}
+  .card .where{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:8px;display:block}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0}
+  .steps li{position:relative;padding:14px 0 14px 52px;border-bottom:1px solid var(--line)}
+  .steps li:last-child{border-bottom:none}
+  .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:13px;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--panel-2);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;color:var(--muted)}
+  .steps b{display:block}
+  .steps .st{font-size:13px;color:var(--muted)}
+  .kbd{font-family:var(--mono);font-size:12.5px;background:#0e1216;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#c9d1d9}
+  .foot{margin-top:40px;border-top:1px solid var(--line);padding-top:18px;color:var(--dim);font-size:12.5px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:10px}
+  summary{cursor:pointer;font-weight:600}
+  details p{color:var(--muted)}
+  @media (max-width:760px){ body{font-size:14px} .wrap{padding:20px 12px 60px} thead th,tbody td{padding:9px 8px} }
+  /* Narrow screens: the wide tables scroll inside their own box instead of
+     stretching the page; the header row stays visible while scrolling. */
+  .tablebox{overflow-x:auto;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+  .tablebox table{border:none;border-radius:0;min-width:680px}
+  .tablebox thead th{position:sticky;top:0;z-index:1}
+  /* Affordance: a table wider than the screen shows a right-edge fade, so a
+     reader knows a wider-than-screen table is scrollable sideways. */
+  .tablebox{position:relative}
+  .tablebox::after{content:"";position:absolute;inset:0 0 0 auto;width:26px;pointer-events:none;
+    background:linear-gradient(90deg,rgba(11,13,16,0),rgba(11,13,16,.9));border-radius:0 12px 12px 0}
+  @media (min-width:761px){.tablebox{overflow-x:visible} .tablebox::after{display:none} .tablebox table{min-width:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">ZombieCoder 3.2.1 · Mission Barisal · লুপব্যাক গেটওয়ে :5050</div>
+    <h1>এজেন্ট × ভিন্ন মডেল × টুল-কল ইনপুট × MCP — যাচাই রিপোর্ট</h1>
+    <p class="sub">“প্রতিটি এজেন্ট ভিন্ন মডেলে সত্যিই রেসপন্স করে কি না, টুল-কল ইনপুটে টুল চলে কি না, MCP কানেক্ট হয় কি না, আর প্রজেক্টে কী কী ফিচার আছে” — প্রতিটি দাবির পাশে তার প্রমাণ, আর না-যাচাই-করা সব কিছু স্পষ্টভাবে <span class="pill wait">যাচাই হয়নি</span> হিসেবে চিহ্নিত।</p>
+    <div class="meta">
+      <span class="chip">ফাইল-বেসড এজেন্ট: <b>৯</b></span>
+      <span class="chip">ভিন্ন রিয়েল মডেল: <b>৬</b> (এজেন্ট ৯)</span>
+      <span class="chip">গেটওয়ের নিজস্ব টুল: <b>২</b> (get_time, calculate)</span>
+      <span class="chip">লাইভ টেস্ট: <b>চালানো যায়নি — কী নেই</b></span>
+      <span class="chip">তৈরি: ১১ ডিসেম্বর ২০২৬</span>
+    </div>
+  </header>
+
+  <div class="banner wait">
+    <strong>এই রিপোর্টের প্রধান সীমাবদ্ধতা — লাইভ টেস্ট বাকি</strong>
+    লাইভ ম্যাট্রিক্স চালাতে গেটওয়ের একটা API key দরকার (auth বাদে /health আর / ছাড়া বাকি সব রুট 401)। আপনার সিদ্ধান্ত: <b>সিক্রেট শেয়ার করবেন না, আর sudo/password ও না</b>। তাই ৯টা এজেন্টের লাইভ কল, টুল-কল, আর MCP হ্যান্ডশেক এখনো চালানো হয়নি। টেস্ট-রানার আর প্রোবগুলো কোডে লেখা হয়ে আছে — এক লাইনের env ভ্যারিয়েবল দিলেই চলে যায় (§৮)। নিচে যেসব ফলাফল আছে সেগুলো <b>সোর্স-যাচাই</b>: ফাইল, API-শেপ, রাউটিং লজিক — যা কোডে লেখা, তা কোড থেকে।
+  </div>
+
+  <!-- ============ 1. সংক্ষিপ্ত ফলাফল ============ -->
+  <section>
+    <h2><span class="n">০১</span> সংক্ষিপ্ত ফলাফল</h2>
+    <p class="lead">আপনার চারটা প্রশ্নের সরাসরি উত্তর, প্রতিটার পাশে প্রমাণ আর স্টেটাস।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th style="width:31%">প্রশ্ন</th><th style="width:15%">ফলাফল</th><th>প্রমাণ / পদ্ধতি</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>প্রতিটি এজেন্ট কি ভিন্ন মডেল ব্যবহার করে?</b></td>
+          <td><span class="pill ok">হ্যাঁ (কনফিগে)</span> <span class="pill wait">লাইভ: হয়নি</span></td>
+          <td>৯টা এজেন্ট <code>agent/*.js</code> + ৯টা persona JSON-এ আলাদা রিয়েল মডেল, কিন্তু মোটে <b>৬টা distinct</b>: <code>code-guru</code>+<code>perf-wizard</code> একই, আর <code>doc-king</code>+<code>qa-tyrant</code> একই, <code>team-heart</code>+<code>cx-care</code> একই। DB row মডেল আগে পড়ে, নাহলে ফাইল — fail-closed, কোনো silent substitute নেই (api.js <code>resolveAgentModel</code>)।</td>
+        </tr>
+        <tr>
+          <td><b>টুল-কল ইনপুট দিলে এজেন্ট সত্যিই টুল চালায়?</b></td>
+          <td><span class="pill wait">যাচাই হয়নি</span></td>
+          <td>মেকানিজম আছে: টুল-লুপ ৫ রাউন্ড পর্যন্ত, আর শুধু <code>get_time</code>/<code>calculate</code> server-side চলে; ক্লায়েন্টকে OpenAI-শেপ <code>tool_calls</code> ফেরত যায় — সেটা <b>ইতিমধ্যে চলা</b> কলের রেকর্ড, ক্লায়েন্টের চালানোর জন্য অনুরোধ নয়। মডেল আসলে টুল ডাকে কি না — লাইভেই প্রমাণযোগ্য।</td>
+        </tr>
+        <tr>
+          <td><b>MCP কানেক্ট হয়?</b></td>
+          <td><span class="pill ok">কোড: আছে</span> <span class="pill warn">UDS: নেই</span> <span class="pill wait">HTTP: লাইভ হয়নি</span></td>
+          <td><code>POST /mcp</code> (Streamable HTTP, JSON-RPC 2.0: initialize/ping/tools/list/tools/call), WS <code>/ws</code>|<code>/</code> MCP, <code>GET /mcp</code> = 405। README মতে UDS-এর প্রতিটা লাইন <code>-32601 mcp-over-uds-not-enabled</code>, আর <code>.missionbarisal/mcp-config.json</code> 5157 পোর্ট দেখায় — যেখানে কিছুই শোনে না।</td>
+        </tr>
+        <tr>
+          <td><b>প্রজেক্টে কী কী ফিচার আছে?</b></td>
+          <td><span class="pill ok">তালিকাভুক্ত</span></td>
+          <td>Section ৪–৬: ৮৬টা লাইন-ম্যাচে পাওয়া রাউট + admin-মডিউলের ৬টা, ৯টা এজেন্ট/পার্সোনা, ৭টা প্রোভাইডার অ্যাডাপ্টার, ১৩টা ইন্টারফেস-ফিচার আর ১৭টা “কোডে আছে, ওয়্যার হয়নি” মডিউল — প্রতিটার ফাইল-পাথ সহ।</td>
+        </tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ============ 2. এজেন্ট × মডেল ============ -->
+  <section>
+    <h2><span class="n">০২</span> এজেন্ট × মডেল ম্যাট্রিক্স</h2>
+    <p class="lead">মডেলের আসল নাম সার্ভার-সাইড ট্রুথ (মাস্কিং রুল: ক্লায়েন্ট শুধু alias দেখে)। তাই এখানে আসল নামের বদলে একটা <b>৬-ক্যারেক্টার fingerprint</b> — দুই এজেন্টের fingerprint এক = একই মডেল, আলাদা = ভিন্ন মডেল।</p>
+    <div class="legend">
+      <span class="pill ok">পাস — ফাইল ও persona একমত</span>
+      <span class="pill warn">একই মডেল ফেরত ব্যবহার</span>
+      <span class="pill mute">alias (ক্লায়েন্ট যা দেখে)</span>
+    </div>
+    <div class="tablebox"><table>
+      <thead><tr><th>এজেন্ট</th><th>ডোমেইন / রোল</th><th>alias</th><th>মডেল fingerprint</th><th>কোন রোলের সাথে শেয়ার</th><th>স্টেটাস</th></tr></thead>
+      <tbody>
+        <tr><td><span class="uid">code-guru</span></td><td>architecture</td><td class="mono">code-arch</td><td class="fp"><span class="dot" style="background:#58a6ff"></span>e4b-01</td><td><span class="pill warn">perf-wizard</span></td><td><span class="pill ok">পাস</span></td></tr>
+        <tr><td><span class="uid">bug-hunter</span></td><td>debugging</td><td class="mono">debug-reasoning</td><td class="fp"><span class="dot" style="background:#d2a8ff"></span>reasoning-02</td><td><span class="pill ok">ইউনিক</span></td><td><span class="pill ok">পাস</span></td></tr>
+        <tr><td><span class="uid">security-hero</span></td><td>security</td><td class="mono">sec-guard</td><td class="fp"><span class="dot" style="background:#ffa657"></span>lightning-03</td><td><span class="pill ok">ইউনিক</span></td><td><span class="pill ok">পাস</span></td></tr>
+        <tr><td><span class="uid">perf-wizard</span></td><td>performance</td><td class="mono">perf-tune</td><td class="fp"><span class="dot" style="background:#58a6ff"></span>e4b-01</td><td><span class="pill warn">code-guru</span></td><td><span class="pill warn">শেয়ারড</span></td></tr>
+        <tr><td><span class="uid">doc-king</span></td><td>documentation</td><td class="mono">doc-scribe</td><td class="fp"><span class="dot" style="background:#3fb950"></span>gemma-04</td><td><span class="pill warn">qa-tyrant</span></td><td><span class="pill warn">শেয়ারড</span></td></tr>
+        <tr><td><span class="uid">qa-tyrant</span></td><td>quality (combiner)</td><td class="mono">qa-gate</td><td class="fp"><span class="dot" style="background:#3fb950"></span>gemma-04</td><td><span class="pill warn">doc-king</span></td><td><span class="pill warn">শেয়ারড</span></td></tr>
+        <tr><td><span class="uid">team-heart</span></td><td>general</td><td class="mono">team-sync</td><td class="fp"><span class="dot" style="background:#e3b341"></span>flash-05</td><td><span class="pill warn">customer-experience-specialist</span></td><td><span class="pill warn">শেয়ারড</span></td></tr>
+        <tr><td><span class="uid">customer-experience-specialist</span></td><td>customer-experience</td><td class="mono">cx-care</td><td class="fp"><span class="dot" style="background:#e3b341"></span>flash-05</td><td><span class="pill warn">team-heart</span></td><td><span class="pill warn">শেয়ারড</span></td></tr>
+        <tr><td><span class="uid">ecommerce-operations-analyst</span></td><td>ecommerce-operations</td><td class="mono">ecom-ops</td><td class="fp"><span class="dot" style="background:#db6d28"></span>step-06</td><td><span class="pill ok">ইউনিক</span></td><td><span class="pill ok">পাস</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="banner">
+      <strong>যে জিনিস এই টেবিল ধরেছে</strong>
+      “প্রতিটি এজেন্টের আলাদা মডেল” ফাইল-লেভেলে সত্য (৯টা আলাদা লেখা) কিন্তু <b>রানটাইমে ৯টা এজেন্ট ৬টা মডেলে ভাগ হয়</b>। README-এর দাবি “৯টা এজেন্ট” সত্য, কিন্তু “৯টা ভিন্ন মডেল” নয়। রানটাইমে <code>/health</code> এর <code>agents: 9</code> আর <code>/v1/models</code>-এর alias-লিস্ট এই ৬টা distinct মানই দেখাবে।
+    </div>
+  </section>
+
+  <!-- ============ 3. টুল-কল ইনপুট ম্যাট্রিক্স ============ -->
+  <section>
+    <h2><span class="n">০৩</span> টুল-কল ইনপুট — প্রতিটি এজেন্টের জন্য আলাদা প্রোব</h2>
+    <p class="lead">প্রতিটা প্রোবের সফলতার শর্ত তিনটাই একসাথে লাগবে: (১) HTTP ২০০, (২) মডেল আসলে টুল ডেকেছে (<code>choices[0].message.tool_calls</code>), (৩) গেটওয়ে নিজে চালিয়েছে (<code>toolCalls[].ok</code>) আর উত্তরে আসল টুল-ফল আছে।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th style="width:17%">এজেন্ট</th><th style="width:24%">টুল-কল ইনপুট (probe)</th><th>যা প্রমাণ করবে</th><th style="width:12%">স্টেটাস</th></tr></thead>
+      <tbody>
+        <tr><td><span class="uid">code-guru</span></td><td class="mono">calculate("(12 + 8) * 3")</td><td>ফল <code>60</code> উত্তরে থাকবে</td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">bug-hunter</span></td><td class="mono">get_time()</td><td>আসল ISO timestamp</td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">security-hero</span></td><td class="mono">calculate("2 ^ 10")</td><td>ফল <code>1024</code> (2 ^ 10)</td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">perf-wizard</span></td><td class="mono">get_time()</td><td>আসল ISO timestamp</td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">doc-king</span></td><td class="mono">calculate("7 * 6")</td><td>ফল <code>42</code></td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">qa-tyrant</span></td><td class="mono">get_time()</td><td>আসল ISO timestamp</td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">team-heart</span></td><td class="mono">calculate("9 + 9")</td><td>ফল <code>18</code></td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">cx-care</span></td><td class="mono">calculate("200 - 45")</td><td>ফল <code>155</code></td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+        <tr><td><span class="uid">ecom-ops</span></td><td class="mono">calculate("15 * 4")</td><td>ফল <code>60</code></td><td><span class="pill wait">যাচাই হয়নি</span></td></tr>
+      </tbody>
+    </table></div>
+    <p class="lead" style="margin-top:12px">কেন সব “যাচাই হয়নি”: মডেলটাই জিনিসটা ঠিক করে — মডেল টুল না ডাকলে বা ডাকার বদলে শুধু টেক্সট লিখলে টুল চলবে না, আর সেটা শুধু লাইভ কলে দেখা যায়। যা কোড থেকে জানা যায়:</p>
+    <div class="grid">
+      <div class="card"><h3>টুল-লুপ বাউন্ডেড</h3><p>সর্বোচ্চ ৫ মডেল-রাউন্ড, তারপরও উত্তর না এলে honest ব্যর্থতা। কোনো অনন্ত লুপ নেই।</p><span class="where">modules/tool-loop/tool-loop.js</span></div>
+      <div class="card"><h3>শুধু ২টা নিরাপদ টুল</h3><p><code>get_time</code>, <code>calculate</code>। <code>write_file</code>/<code>terminal</code>-এর মতো privileged টুল ইচ্ছাকৃতভাবে নেই।</p><span class="where">BUILTIN_TOOLS</span></div>
+      <div class="card"><h3>server-side execution</h3><p>টুল এক্সিকিউশন গেটওয়ের ভেতরে হয়; ক্লায়েন্টের tool_calls একটা রেকর্ড, দ্বিতীয়বার চালাতে হবে না।</p><span class="where">api.js handleChat</span></div>
+      <div class="card"><h3>admin ইনডেক্সিঙ</h3><p>একটা টুল admin বন্ধ করলে (<code>POST /api/admin/tools</code>) সেটা মডেলের ক্যাটালগ থেকে সরে যায় — incarnation honest error।</p><span class="where">modules/usage-tracking</span></div>
+    </div>
+  </section>
+
+  <!-- ============ 4. MCP ============ -->
+  <section>
+    <h2><span class="n">০৪</span> MCP — কোড-যাচাই করা স্টেট</h2>
+    <p class="lead">MCP-এর হ্যান্ডশেক আর টুল-লিস্ট সোর্স থেকে যাচাই করা হয়েছে; লাইভ <code>POST /mcp</code> কল হয়নি।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th style="width:28%">চেক</th><th style="width:13%">স্টেটাস</th><th>বিস্তারিত</th></tr></thead>
+      <tbody>
+        <tr><td>MCP-over-HTTP (<code>POST /mcp</code>)</td><td><span class="pill ok">রুট আছে</span></td><td>Streamable HTTP (JSON ফর্ম), JSON-RPC 2.0। <code>initialize</code> → session UUID + <code>mcp-session-id</code> হেডার; session-cap ১০০, পুরোনোটা evict।</td></tr>
+        <tr><td>methods</td><td><span class="pill ok">initialize, ping, tools/list, tools/call</span></td><td>অচেনা method = <code>-32601</code>; parse error <code>-32700</code>; invalid request <code>-32600</code>; session ছাড়া initialize না হলে <code>-32002</code>।</td></tr>
+        <tr><td>protocol version negotiation</td><td><span class="pill ok">আছে</span></td><td><code>mcp-protocol-version</code> হেডার; <code>2025-06-18</code> requested, server যা support করে সেইটাই ফেরত দেয়; ভুল ভার্সন = <code>ZC_MCP_VERSION</code>।</td></tr>
+        <tr><td>tools/list</td><td><span class="pill ok">২টা builtin + get_working_dir + external</span></td><td>inputSchema সহ; external MCP সার্ভারের টুল থাকলে <code>fullName</code> দিয়ে যোগ হয়।</td></tr>
+        <tr><td>tools/call execution</td><td><span class="pill ok">একই safety path</span></td><td>WS MCP-ই <code>executeWsMcpTool</code> — dispatch (allowlist) → executor; unknown টুল = <code>isError: true</code>।</td></tr>
+        <tr><td>WS MCP (<code>/ws</code>, <code>/</code>)</td><td><span class="pill ok">কোডে আছে</span></td><td>upgrade হেডারেই <code>x-api-key</code> লাগে, নাহলে 401; <code>{type:"mcp",tool,args}</code> → <code>{type:"mcp_result"}</code>।</td></tr>
+        <tr><td><code>GET /mcp</code></td><td><span class="pill mute">405</span></td><td>SSE ফর্ম ইচ্ছাকৃতভাবে নেই।</td></tr>
+        <tr><td>MCP-over-UDS</td><td><span class="pill bad">নেই</span></td><td>প্রতিটা লাইন <code>-32601 mcp-over-uds-not-enabled</code> (README §MCP)।</td></tr>
+        <tr><td>auto-setup mcp-config এর 5157</td><td><span class="pill warn">কিছু শোনে না</span></td><td><code>.missionbarisal/mcp-config.json</code> একটা UDS socket আর <code>http://localhost:5157</code> দেখায় — ডিফল্টে কোনোটাই সার্ভ করে না, তাই editor connect flow <b>যাচাই হয়নি</b>।</td></tr>
+        <tr><td>গেটওয়ে MCP ক্লায়েন্ট হিসেবে (external)</td><td><span class="pill ok">আছে</span></td><td><code>external-mcp/</code>: ৭টা সার্ভার (facebook-ads, ocr, tts, screen-recorder, public-api, skill …), SSRF guard সহ <code>POST /api/mcp-remote/add</code>।</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ============ 5. ফিচার ============ -->
+  <section>
+    <h2><span class="n">০৫</span> ফিচার — গেটওয়ে (HTTP)</h2>
+    <p class="lead">api.js-এ লাইন-ম্যাচে পাওয়া ৮৬টা predicate থেকে রুটগুলো; admin-মডিউলে আরও ৬টা। <span class="mono">readOnly</span> মানে GET / read-only, <span class="mono">admin</span> মানে role “admin” লাগে। সংখ্যা মাপা: কোড-স্ক্যান সীমাবদ্ধতা §৭-এ।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th style="width:22%">রুট</th><th style="width:10%">প্রকার</th><th>কী করে / কোথায়</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">GET /health</td><td><span class="pill ok">public</span></td><td>liveness + provider ledger</td></tr>
+        <tr><td class="mono">GET /</td><td><span class="pill ok">public</span></td><td>index (HTML Accept negotiation: landing page; JSON caller-দের endpoint-lists)</td></tr>
+        <tr><td class="mono">GET /chat, /chat/project/:id</td><td><span class="pill ok">public</span></td><td>ব্রাউজার চ্যাট পেজ (userId ফিল্ড), logged-in user area; Settings popup + Connectors tab</td></tr>
+        <tr><td class="mono">GET /admin</td><td><span class="pill ok">public (loopback)</span></td><td>admin shell; public edge-এ 404 by design</td></tr>
+        <tr><td class="mono">GET /assets/*</td><td><span class="pill ok">public</span></td><td>static assets</td></tr>
+        <tr><td class="mono">POST /api/auth/login · /register · /verify</td><td><span class="pill ok">public</span></td><td>email+password (scrypt), rate-limit; register একটা pending request, admin approv করে</td></tr>
+        <tr><td class="mono">GET /api/connectors/{messenger,whatsapp}/webhook</td><td><span class="pill ok">public (Meta)</span></td><td>verify token / HMAC যাচাই</td></tr>
+        <tr><td class="mono">POST /v1/chat/completions</td><td><span class="pill ok">key</span></td><td>OpenAI-compat chat: JSON + <code>stream:true</code> SSE</td></tr>
+        <tr><td class="mono">POST /v1/completions · /v1/embeddings</td><td><span class="pill ok">key</span></td><td>legacy completion shape + embeddings</td></tr>
+        <tr><td class="mono">POST /v1/audio/transcriptions · /v1/audio/speech · /v1/video/generations</td><td><span class="pill warn">501 / fallback</span></td><td>service group audio/video — কোনো মডেল ম্যাপ না থাকলে honest <code>501</code>/<code>mapped:false</code></td></tr>
+        <tr><td class="mono">POST /v1/mission · /api/mission</td><td><span class="pill ok">key</span></td><td>≤৪ এজেন্ট, debate+challenge, qa-tyrant combiner; budget 5N+2</td></tr>
+        <tr><td class="mono">POST /mcp</td><td><span class="pill ok">key</span></td><td>MCP JSON-RPC (§3)</td></tr>
+        <tr><td class="mono">GET /ws · /</td><td><span class="pill ok">upgrade+key</span></td><td>WebSocket: chat streaming + MCP</td></tr>
+        <tr><td class="mono">POST /api/connect</td><td><span class="pill ok">key (default)</span></td><td>editor handshake: session + project working_dir, file ops</td></tr>
+        <tr><td class="mono">GET /v1/models · /api/v0/models · /api/v1/models</td><td><span class="pill ok">alias-only</span></td><td>ক্লায়েন্ট শুধু alias দেখে, real নাম কখনো না</td></tr>
+        <tr><td class="mono">POST /api/chat/upload</td><td><span class="pill ok">key</span></td><td>multipart attachment (sha256 dedupe, ≤৪টা)</td></tr>
+        <tr><td class="mono">GET/POST /api/chat/conversations · /api/chat/export</td><td><span class="pill ok">key / own-only</span></td><td>browser চ্যাটের server-side history</td></tr>
+        <tr><td class="mono">GET /api/agents · /api/admin/agents-status</td><td><span class="pill ok">key</span></td><td>এজেন্ট লিস্ট (persona stripped, model = alias)</td></tr>
+        <tr><td class="mono">GET /api/version · /identity · /api/system · /api/domain · /status</td><td><span class="pill ok">key</span></td><td>version/identity/system info/domain config/status</td></tr>
+        <tr><td class="mono">GET /api/sessions · /api/sessions/search · /api/clients</td><td><span class="pill ok">key</span></td><td>session registry + search + persisted client list</td></tr>
+        <tr><td class="mono">GET /api/syllabus · /api/ssot · /api/memory · /api/admin/ssot-status</td><td><span class="pill ok">key</span></td><td>context pack sources: SSOT / syllabus / agent memory</td></tr>
+        <tr><td class="mono">GET /api/events</td><td><span class="pill ok">SSE key</span></td><td>in-house pusher: mission start/agent-status/output/done</td></tr>
+        <tr><td class="mono">GET /api/transports · /api/pusher-config</td><td><span class="pill ok">admin</span></td><td>TCP/WS/UDS state + connection counts</td></tr>
+        <tr><td class="mono">GET /api/mcp-clients · /api/mcp-remote · /api/mcp-external · /api/admin/mcp-connections</td><td><span class="pill ok">key</span></td><td>external MCP সার্ভারদের status + টুল</td></tr>
+        <tr><td class="mono">POST /api/mcp-remote/{add,sync,remove}</td><td><span class="pill ok">admin</span></td><td>remote MCP server mutate (SSRF guard)</td></tr>
+        <tr><td class="mono">GET/POST /api/config · /api/config/origin · /api/config/mcp</td><td><span class="pill ok">admin</span></td><td>allowlist-ভিত্তিক runtime config (৬টা int key)</td></tr>
+        <tr><td class="mono">GET /api/tools/manifest</td><td><span class="pill ok">key</span></td><td>documented টুল ক্যাটালগ</td></tr>
+        <tr><td class="mono">GET/POST /api/admin/tools · GET /api/admin/stats</td><td><span class="pill ok">admin</span></td><td>টুল on/off + usage stats (provider/model/agent/tool/domain)</td></tr>
+        <tr><td class="mono">GET/POST /api/admin/providers · DELETE /api/admin/providers/:id</td><td><span class="pill ok">admin</span></td><td>save/test/sync/delete/validate</td></tr>
+        <tr><td class="mono">GET /api/admin/models · POST /api/admin/models · POST /api/admin/models/test</td><td><span class="pill ok">admin</span></td><td>model registry mutation + per-model test</td></tr>
+        <tr><td class="mono">GET/POST /api/admin/agents · DELETE /api/admin/agents/:id</td><td><span class="pill ok">admin</span></td><td>persona/model change — পরের চ্যাট থেকেই কার্যকর, restart ছাড়া</td></tr>
+        <tr><td class="mono">GET/POST/DELETE /api/admin/services(/…/models)</td><td><span class="pill ok">admin</span></td><td>audio/video/image service mapping</td></tr>
+        <tr><td class="mono">GET/POST /api/admin/users · /api/admin/{sessions,conversations,connector-usage,session-log,rate-limits}</td><td><span class="pill ok">admin</span></td><td>user CRUD + observability</td></tr>
+        <tr><td class="mono">GET /api/admin/provider-models · /api/admin/git-sync</td><td><span class="pill ok">admin</span></td><td>providerই লিস্ট + admin-triggered git sync</td></tr>
+        <tr><td class="mono">GET /api/rate-limit · POST /api/rate-limit/reset</td><td><span class="pill ok">key</span></td><td>ledger + admin reset</td></tr>
+        <tr><td class="mono">GET /api/locks · /api/locks/* · /api/normalize(-list) · POST /api/normalize</td><td><span class="pill ok">key</span></td><td>lock log + normalizer</td></tr>
+        <tr><td class="mono">GET /api/verify-session</td><td><span class="pill ok">key</span></td><td>session verify</td></tr>
+        <tr><td class="mono">POST /api/set-working-dir · /api/workspace · /api/syllabus · /api/input · /api/v1/anti-dote</td><td><span class="pill ok">key</span></td><td>web interpreter: search + chat + workspace write</td></tr>
+        <tr><td class="mono">POST /api/auth/{session,change-password,logout}</td><td><span class="pill ok">key</span></td><td>session issue, change-password, logout</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary>মাপার উপায়</summary>
+      <p>api.js-এ <code>url.pathname === "..."</code> আর <code>startsWith(...)</code> প্যাটার্নগুলো grep করে পাওয়া গিয়েছে (৮৬ লাইন ম্যাচ), admin-মডিউলের <code>lib/admin-routes.js</code> থেকে ৬টা predicate। এটা একটা floor, ceiling নয়: কোনো কোনো predicate একাধিক রুট একসাথে ধরে, কোনো কোনোবার <code>lib/*</code> আরও রুট নিজে নিজে সাজায় — গেটওয়ে চলনের সময় <code>GET /</code> ই সত্যিকারের রুট-লিস্ট দেয়, আর সেটা লাইভে চেক করা বাকি।</p>
+    </details>
+  </section>
+
+  <!-- ============ 6. ইন্টারফেস + মডিউল ============ -->
+  <section>
+    <h2><span class="n">০৬</span> ইন্টারফেস, প্রোভাইডার, আর “কোডে আছে কিন্তু ওয়্যার হয়নি”</h2>
+    <p class="lead">গেটওয়ে provider-neutral: মডেল একটা কম্পোনেন্ট। ডিসিশন যা কোডকে ছবি দেয় — কোন অ্যাডাপ্টার আছে, আর কোন মডিউল আছে কিন্তু লাইভ রুটে পৌঁছে না।</p>
+    <div class="grid">
+      <div class="card"><h3>৭টা provider অ্যাডাপ্টার</h3><p>custom (llama.cpp/UDS), ollama, groq, gemini, openai, opencode + provider-health, provider-admin</p><span class="where">provider/</span></div>
+      <div class="card"><h3>masking (alias-only)</h3><p>ক্লায়েন্ট শুধু alias দেখে; real নাম prompt/উত্তর/log/stream ভেঙেও বের হতে পারে না (stream holdback)</p><span class="where">provider/models/model-mask.js</span></div>
+      <div class="card"><h3>provider fallback + health</h3><p>priority order, unhealthy/429 skip, cooldown; প্রতিটা ব্যর্থতা ledger-এ</p><span class="where">provider/provider-health</span></div>
+      <div class="card"><h3>context pack</h3><p>SSOT ২৫০০ + syllabus ২৫০০ + agent memory ১০০০ char, bugdet ৬০০০</p><span class="where">modules/context-pack</span></div>
+      <div class="card"><h3>mission (multi-agent)</h3><p>trigger-score selection, ≤৪ এজেন্ট, debate/challenge, qa-tyrant combiner, verifySingle</p><span class="where">modules/mission</span></div>
+      <div class="card"><h3>transports</h3><p>HTTP+WS একই handler; UDS opt-in (default off); gRPC শুধু reference</p><span class="where">transport/transport-adapter.js</span></div>
+      <div class="card"><h3>CORS allowlist</h3><p>explicit allowlist, <code>*</code> কখনো নয়, loopback self-origin নিয়ম, auth সীমানা অটুট</p><span class="where">modules/cors</span></div>
+      <div class="card"><h3>web search</h3><p>DuckDuckGo HTML, API key লাগে না; ব্যর্থতায় honest <code>searchError</code>, নকল রেজাল্ট না</p><span class="where">modules/web-search</span></div>
+      <div class="card"><h3>usage tracking</h3><p>৮টা টেবিল: provider/model/agent/tool/domain stats + request/session log + tool overrides</p><span class="where">modules/usage-tracking</span></div>
+      <div class="card"><h3>skills/compiler/planning</h3><p>skills loader, <code>node --check</code> compiler, planner (Kahn order) — সব আলাদা মডিউল</p><span class="where">modules/{skills,compiler,planning}</span></div>
+      <div class="card"><h3>auto-setup</h3><p>৫টা editor/config ফাইল idempotent, secret ছাড়া, user-edit respect করে</p><span class="where">modules/auto-setup</span></div>
+      <div class="card"><h3>client trust</h3><p>৫টা trust header + leak check + TLS/cert expiry checklist</p><span class="where">modules/client-trust</span></div>
+    </div>
+    <h2 style="margin-top:26px"><span class="n">০৬·বি</span> কোডে আছে, কিন্তু waż重要な রুটে ওয়্যার হয়নি</h2>
+    <p class="lead">এগুলো honorable feature-gap তালিকা (FEATURE-GAP-CHECK.md): কোড আছে, লাইভ পাথ থেকে ডাকা হয় না। এটাই “ফিচার আছে?” প্রশ্নের সৎ উত্তর — আছে, কিন্তু সব চলছে না।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th>মডিউল / অংশ</th><th>অবস্থা</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">modules/watchdog.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/data-prune.js · modules/retention.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/surface-policy.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/edge-proxy.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/compiler.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/skill-db.js · skill-parser.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/verify.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/context.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">modules/input-classifier.js · intent.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">lib/admin-panel.js · admin-session.js · admin-auth.js</td><td><span class="pill mute">PARTIAL</span></td></tr>
+        <tr><td class="mono">transport/uds-gateway.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">transport/grpc.js · protobuf.js</td><td><span class="pill mute">PRESENT-NOT-WIRED</span></td></tr>
+        <tr><td class="mono">Graceful shutdown (SIGINT/SIGTERM)</td><td><span class="pill wait">অংশত</span></td></tr>
+        <tr><td class="mono">Auto-SSOT refresh/regenerate</td><td><span class="pill wait">অংশত</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ============ 7. সীমাবদ্ধতা ============ -->
+  <section>
+    <h2><span class="n">০৭</span> এই রিপোর্ট কী যাচাই করতে পারে না</h2>
+    <p class="lead">একটা রিপোর্ট নিজের সীমা না বললে সেটা marketing, verification নয়।</p>
+    <div class="tablebox"><table>
+      <thead><tr><th style="width:33%">যা চাওয়া হয়নি</th><th>কারণ</th></tr></thead>
+      <tbody>
+        <tr><td>৯টা এজেন্টের লাইভ চ্যাট + টুল-কল</td><td>API key নেই (আপনার সিদ্ধান্ত) — runner তৈরি, §৮-এ এক লাইনে চলে।</td></tr>
+        <tr><td>লাইভ MCP initialize/tools/list/tools/call</td><td>একই — key দরকার। কোড-যাচাই হয়েছে, হ্যান্ডশেক হয়নি।</td></tr>
+        <tr><td>রুট-সংখ্যার চূড়ান্ত হিসাব</td><td>grep-মাপা (৮৬ লাইন-ম্যাচ) — লাইভ <code>GET /</code> index-এর Actual count আলাদা; রানটাইমে ক্রস-চেক বাকি।</td></tr>
+        <tr><td>মডেলের আসল উত্তর</td><td>README নিজেই বলে: model server নিচে থাকলে canned provider-এ যাচাই, আসল মডেলের উত্তর আনভেরিফায়েড।</td></tr>
+        <tr><td>Caddy TLS হ্যান্ডশেক</td><td>Caddy নেই — UNVERIFIED (README §TLS)।</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ============ 8. চালানোর নিয়ম ============ -->
+  <section>
+    <h2><span class="n">০৮</span> লাইভ টেস্ট চালাও — এক লাইন</h2>
+    <p class="lead">প্রোব আর রানার কোডে আছে, কেউ সব আউটপুটে key প্রিন্ট করে না। একবার চালালে §২, §৩ আর §৪-এর “যাচাই হয়নি” গুলো আসল ফল দিয়ে ভরে যাবে।</p>
+    <ol class="steps">
+      <li><b>key সেট করো (তোমার নিজের shell-এ, চ্যাটে নয়)</b><span class="st"><span class="kbd">export ZC_KEY='zc_...'</span> — যেকোনো valid user/admin key, admin-only রুট চেক করতে admin key দে।</span></li>
+      <li><b>প্রজেক্টের ভেতরে থেকে চালাও</b><span class="st"><span class="kbd">node tests/agent-matrix/run-matrix.js</span> — লেখে <code>tests/agent-matrix/live-results.json</code>; সময় ৯টা এজেন্ট × ২ কল + MCP, ধীরে হলে <span class="kbd">ZC_TIMEOUT_MS=300000</span>।</span></li>
+      <li><b>কোড-স্ক্যান আবার চালাও (key ছাড়া)</b><span class="st"><span class="kbd">node tests/agent-matrix/analyze-code.js</span> — routes/tools/providers/personas-এর actual counts।</span></li>
+      <li><b>অক পাস হলে রিপোর্ট আপডেট</b><span class="st">live-results.json-এর ফল এই পেজের §২/§৩/§৪-এ বসানো হবে — হাতে কপি নয়, সোর্স থেকে।</span></li>
+    </ol>
+  </section>
+
+  <div class="foot">
+    <div>Project: Mission Barisal · ZombieCoder 3.2.1 · এই পেজ static, কোনো বাহ্যিক স্ক্রিপ্ট/CDN নেই, secret নেই।</div>
+    <div style="margin-top:6px">প্রতারক নিয়ম: যে দাবির কোনো path, command output বা HTTP status নেই — সেটা <b>UNVERIFIED</b> হিসেবেই লেখা। সবুজ দেখা কোনো দাবি যাচাই না হলে সবুজ লেখা হয়নি।</div>
+  </div>
+
+</div>
+</body>
+</html>

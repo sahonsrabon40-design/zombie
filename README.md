@@ -721,6 +721,7 @@ the new persona reaches the model call).
 | `scripts/` | Install/verify/build scripts |
 | `skills/` | Skill data (`skills.db` binary — obtained separately, see below) |
 | `tests/` / `tools/` | Test suite, live-boot checks, checkers |
+| `tests/agent-matrix/` | Agent × model × tool-call × MCP matrix: `probes.js` (one tool-call probe per agent), `run-matrix.js` (live runner — needs `ZC_KEY`, never prints it), `analyze-code.js` (code-level counts). Report: `public/agent-matrix-report.html` — live results are **UNVERIFIED** until the runner is executed with a key |
 | `document/` | Only 5 docs — `INDEX.md`, `RUNBOOK.md`, `STATUS.md`, `FEATURE-GAP-CHECK.md`, `LARAVEL-INTEGRATION.md` |
 
 ---

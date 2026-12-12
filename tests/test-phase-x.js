@@ -108,7 +108,12 @@ async function mainTest() {
     const mcp = readJson(path.join(SETUP_DIR, "mcp-config.json"));
     check("mcp-config socket is the temp UDS path", mcp.transport.socket === UDS_PATH);
     check("mcp-config endpoints.uds matches", mcp.endpoints.uds === UDS_PATH);
-    check("mcp-config http endpoint is the boot origin", mcp.endpoints.http === "http://localhost:" + TEST_PORT);
+    const expectedOrigin = String(process.env.APP_URL || "").trim() || ("http://localhost:" + TEST_PORT);
+    check(
+      "mcp-config http endpoint is the public origin (APP_URL, else localhost)",
+      mcp.endpoints.http === expectedOrigin.replace(/\/+$/, ""),
+      "endpoints.http=" + mcp.endpoints.http,
+    );
     const vscode = readJson(path.join(SETUP_DIR, "vscode.json"));
     check("vscode udsPath matches", vscode.settings["mission-barisal.udsPath"] === UDS_PATH);
 

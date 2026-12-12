@@ -112,32 +112,61 @@ function envKeyForId(id, env) {
   return String(source[envPrefix(id) + "_API_KEY"] || "");
 }
 
+// A builtin id is env-defined only when the environment really carries a
+// value for it. Without that rule an unconfigured Ollama or llama.cpp was
+// always seeded, always held an individual priority, and an admin-saved
+// row for the same id could never take effect. An explicit _ENABLED value
+// (true or false) still counts: the operator decided it in .env.
+const BUILTIN_ENV_SUFFIXES = [
+  "API_KEY",
+  "BASE",
+  "URL",
+  "MODELS",
+  "TYPE",
+  "DIALECT",
+  "PRIORITY",
+  "ENABLED",
+];
+
+function builtinEnvDefined(id, env) {
+  const key = String(id || "").toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(BUILTINS, key)) return false;
+  const source = env || process.env;
+  const prefix = envPrefix(key) + "_";
+  for (const suffix of BUILTIN_ENV_SUFFIXES) {
+    const value = source[prefix + suffix];
+    if (String(value == null ? "" : value).trim() !== "") return true;
+  }
+  return false;
+}
+
 // True when the runtime config for this id comes from env, so a DB row
-// could never take effect (configForId resolves env first). Builtins
-// always count: builtinConfig returns a config even with no env vars.
+// could never take effect (configForId resolves env first). A builtin
+// counts only when env defines it — an env-free Ollama is admin-managed.
 function envDefinesId(id, env) {
   const source = env || process.env;
-  if (Object.prototype.hasOwnProperty.call(BUILTINS, String(id || "").toLowerCase())) {
-    return true;
-  }
+  if (builtinEnvDefined(id, source)) return true;
   if (custom.isCustomId(id)) return custom.fromEnv(id, source) !== null;
   return false;
 }
 
 // ─── Env provider list (single shared place) ─────────────────────────
-// The exact list the boot "seed" step used to build inline in api.js:
-// builtins in BUILTINS order, then every custom_N in env, priorities
-// 1..N in that order. api.js and the sync route both call this — never
-// a second copy of the loop.
+// The exact list the boot "seed" step builds: every builtin the env really
+// defines, in BUILTINS order, then every custom_N in env, priorities 1..N
+// in that order. A builtin with no env value is admin-managed, so it does
+// not get a list priority and its stale env mirror row is dropped by the
+// sync sweep. api.js and the sync route both call this — never a second
+// copy of the loop.
 
 function buildEnvProviders(env) {
   const source = env || process.env;
   const providers = [];
   let priority = 1;
   for (const id of Object.keys(BUILTINS)) {
+    if (!builtinEnvDefined(id, source)) continue;
     providers.push({
       id,
-      models: parseModelsEnv(source[id.toUpperCase() + "_MODELS"] || ""),
+      models: parseModelsEnv(source[envPrefix(id) + "_MODELS"] || ""),
       enabled: true,
       priority: priority,
     });
@@ -903,12 +932,13 @@ function createProviderAdmin(opts) {
           " is environment-defined; edit .env and restart instead",
       };
     }
-    if (Object.prototype.hasOwnProperty.call(BUILTINS, id)) {
+    if (envDefinesId(id, env)) {
       return {
         ok: false,
         status: 400,
         error:
-          "Built-in provider " + id + " cannot be deleted; disable it instead",
+          "Provider " + id +
+          " is environment-defined; edit .env and restart instead",
       };
     }
     db.prepare("DELETE FROM providers WHERE id = ?").run(id);
@@ -985,6 +1015,7 @@ module.exports = {
   envDisabledForId,
   envKeyForId,
   envDefinesId,
+  builtinEnvDefined,
   loadDbProviders,
   PROVIDER_ID_RE,
   PROVIDER_TYPES,

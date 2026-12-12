@@ -8,27 +8,9 @@ const path = require("node:path");
 
 const DISPATCH_TOOL_NAME = "dispatch_tool";
 
-// Privileged tools — modules/surface-policy.js, commit 04a5867.
-// A privileged tool needs an admin credential (privilegedAllowed), always.
-const PRIVILEGED_TOOLS = new Set([
-  "terminal",
-  "exec",
-  "env_get",
-  "db_query",
-  "db_list_tables",
-  "write_file",
-  "delete_file",
-  "rename_file",
-  "set_working_dir",
-  "http_request",
-  "browse_cdp",
-  "open_browser",
-]);
-
-// Web-chat allowlist — modules/surface-policy.js. Note: get_time and
-// calculate are NOT in MCP_TOOLS (api.js:9099); a web-chat session built
-// from the real catalog therefore only ever allows web_search.
-const WEB_CHAT_TOOLS = new Set(["web_search", "get_time", "calculate"]);
+const surfacePolicy = require("../surface-policy");
+const PRIVILEGED_TOOLS = new Set(surfacePolicy.PRIVILEGED_TOOLS);
+const WEB_CHAT_TOOLS = new Set(surfacePolicy.WEB_CHAT_TOOLS);
 
 // Parameter names that carry filesystem paths (MCP_TOOLS definitions).
 const PATH_PARAMS = new Set(["path", "directory", "from", "to"]);
